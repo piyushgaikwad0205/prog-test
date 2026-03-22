@@ -1,0 +1,416 @@
+"use client"
+
+import Link from "next/link"
+import Image from "next/image"
+import { Clock, Camera } from "lucide-react"
+import { useEffect, useRef, useState } from "react"
+import * as faceDetection from "@mediapipe/face_detection"
+import * as cocoSsd from "@tensorflow-models/coco-ssd"
+import "@tensorflow/tfjs"
+
+// ─── Logo ────────────────────────────────────────────────────────────────────
+
+export function ProcrentureLogo({ small }: { small?: boolean }) {
+  return (
+    <Link href="/" className="flex items-center">
+      <Image
+        src="/logo.png"
+        alt="Progrentures Solution"
+        width={small ? 60 : 72}
+        height={small ? 20 : 24}
+        priority
+        loading="eager"
+        className="object-contain"
+      />
+    </Link>
+  )
+}
+
+// ─── Exam Header ──────────────────────────────────────────────────────────────
+
+interface ExamHeaderProps {
+  title: string
+  section: string
+  timeLeft: number
+  studentName: string
+  rollNo: string
+  onSubmit: () => void
+  warningCount?: number
+  maxWarnings?: number
+}
+
+export function ExamHeader({
+  title,
+  section,
+  timeLeft,
+  studentName,
+  rollNo,
+  onSubmit,
+  warningCount = 0,
+  maxWarnings = 3,
+}: ExamHeaderProps) {
+  const mins = Math.floor(timeLeft / 60).toString().padStart(2, "0")
+  const secs = (timeLeft % 60).toString().padStart(2, "0")
+  const isLow = timeLeft < 300
+  const initials = studentName.split(" ").map((n) => n[0]).join("").toUpperCase().slice(0, 2)
+
+  return (
+    <header className="bg-white border-b border-gray-200 px-6 py-3 flex items-center justify-between shrink-0">
+      <div className="flex items-center gap-3">
+        <ProcrentureLogo />
+        <div className="h-8 border-l border-gray-200 mx-1" />
+        <div>
+          <p className="text-sm font-bold text-[#1a2535]">{title}</p>
+          <p className="text-xs text-gray-400">{section}</p>
+        </div>
+      </div>
+
+      <div className={`flex items-center gap-2 px-5 py-2 rounded-xl border-2 ${isLow ? "border-red-500 bg-red-50 animate-pulse" : "border-red-200 bg-red-50"}`}>
+        <Clock className={`w-4 h-4 ${isLow ? "text-red-600" : "text-red-400"}`} />
+        <div className="text-center">
+          <p className="text-[9px] text-gray-500 font-medium uppercase tracking-wider leading-none mb-0.5">Time Left</p>
+          <p className={`text-2xl font-extrabold tabular-nums leading-none ${isLow ? "text-red-600" : "text-red-500"}`}>
+            {mins}:{secs}
+          </p>
+        </div>
+      </div>
+
+      <div className="flex items-center gap-4">
+        {warningCount > 0 && (
+          <div className="flex items-center gap-1.5 bg-amber-50 border border-amber-200 px-3 py-1.5 rounded-lg">
+            <span className="text-xs text-amber-700 font-semibold">Warnings: {warningCount}/{maxWarnings}</span>
+          </div>
+        )}
+        <div className="text-right">
+          <p className="text-sm font-bold text-[#1a2535]">{studentName}</p>
+          <p className="text-xs text-gray-400">Roll No: {rollNo}</p>
+        </div>
+        <div className="w-9 h-9 rounded-full bg-[#2D3A4A] flex items-center justify-center shrink-0">
+          <span className="text-white text-xs font-bold">{initials}</span>
+        </div>
+        <button
+          onClick={onSubmit}
+          className="px-4 py-2 bg-red-500 text-white text-sm font-semibold rounded-lg hover:bg-red-600 transition-colors"
+        >
+          Submit Exam
+        </button>
+      </div>
+    </header>
+  )
+}
+
+// ─── Proctoring Camera (real getUserMedia + face detection) ───────────────────
+
+interface ProctoringCameraProps {
+  onFaceEvent?: (event: "no-face" | "multiple-faces" | "face-ok") => void
+}
+
+export function ProctoringCamera({ onFaceEvent }: ProctoringCameraProps) {
+  const videoRef = useRef<HTMLVideoElement>(null)
+  const canvasRef = useRef<HTMLCanvasElement>(null)
+  const detectorRef = useRef<any>(null)
+  const objectDetectorRef = useRef<any>(null)
+  const animationFrameRef = useRef<number | null>(null)
+  const lastFaceCountRef = useRef<number>(-1)
+  const lastReportTimeRef = useRef<number>(0)
+  const cameraReadyTimeRef = useRef<number>(0)
+  const lastPhoneCheckRef = useRef<number>(0)
+  const inFlightRef = useRef<boolean>(false)
+  const onFaceEventRef = useRef<ProctoringCameraProps["onFaceEvent"]>(onFaceEvent)
+
+  const [camStatus, setCamStatus] = useState<"loading" | "active" | "denied" | "error">("loading")
+  const [faceStatus, setFaceStatus] = useState<"detecting" | "ok" | "none" | "multiple">("detecting")
+
+  const REPORT_INTERVAL = 3000
+  const GRACE_PERIOD = 2000
+  const PHONE_CHECK_INTERVAL = 1500
+
+  useEffect(() => {
+    onFaceEventRef.current = onFaceEvent
+  }, [onFaceEvent])
+
+  useEffect(() => {
+    let cancelled = false
+
+    const setup = async () => {
+      try {
+        const video = videoRef.current
+        const canvas = canvasRef.current
+        if (!video || !canvas) return
+
+        setCamStatus("loading")
+        setFaceStatus("detecting")
+
+        const ctx = canvas.getContext("2d")
+        if (!ctx) return
+
+        const detector = new (faceDetection as any).FaceDetection({
+          locateFile: (file: string) => `https://cdn.jsdelivr.net/npm/@mediapipe/face_detection/${file}`,
+        })
+
+        detector.setOptions({
+          model: "short",
+          minDetectionConfidence: 0.7,
+        })
+
+        detector.onResults((results: any) => {
+          if (cancelled) return
+
+          const image = results.image
+          const detections = results.detections ?? []
+          const faces = detections.length
+          const now = Date.now()
+
+          ctx.clearRect(0, 0, canvas.width, canvas.height)
+          ctx.drawImage(image, 0, 0, canvas.width, canvas.height)
+
+          if (faces > 0) {
+            ctx.strokeStyle = faces > 1 ? "#FF0000" : "#00FF00"
+            ctx.lineWidth = 3
+            detections.forEach((detection: any) => {
+              const b = detection.boundingBox
+              const x = (b.xCenter - b.width / 2) * canvas.width
+              const y = (b.yCenter - b.height / 2) * canvas.height
+              const w = b.width * canvas.width
+              const h = b.height * canvas.height
+              ctx.strokeRect(x, y, w, h)
+            })
+          }
+
+          if (lastFaceCountRef.current !== faces) {
+            if (faces === 0) setFaceStatus("none")
+            else setFaceStatus(faces > 1 ? "multiple" : "ok")
+            lastFaceCountRef.current = faces
+          }
+
+          if (now - cameraReadyTimeRef.current >= GRACE_PERIOD && now - lastReportTimeRef.current >= REPORT_INTERVAL) {
+            if (faces === 0) onFaceEventRef.current?.("no-face")
+            else if (faces > 1) onFaceEventRef.current?.("multiple-faces")
+            else onFaceEventRef.current?.("face-ok")
+            lastReportTimeRef.current = now
+          }
+        })
+
+        detectorRef.current = detector
+
+        try {
+          const cocoModel = await (cocoSsd as any).load()
+          if (!cancelled) objectDetectorRef.current = cocoModel
+        } catch (e) {
+          // Optional phone detector failure should not block camera
+        }
+
+        let stream: MediaStream | null = null
+        try {
+          stream = await navigator.mediaDevices.getUserMedia({
+            video: { width: { ideal: 640 }, height: { ideal: 480 }, facingMode: "user" },
+            audio: false,
+          })
+        } catch (err) {
+          if (cancelled) return
+          const e = err as { name?: string }
+          setCamStatus(e?.name === "NotAllowedError" ? "denied" : "error")
+          return
+        }
+
+        if (cancelled || !stream) {
+          stream?.getTracks().forEach(track => track.stop())
+          return
+        }
+
+        video.srcObject = stream
+        video.muted = true
+        video.playsInline = true
+
+        await video.play().catch(() => {
+          // Ignore autoplay errors; status will show denied/error if needed
+        })
+
+        if (cancelled) {
+          stream.getTracks().forEach(track => track.stop())
+          return
+        }
+
+        const resizeCanvas = () => {
+          const w = video.videoWidth || 640
+          const h = video.videoHeight || 480
+          canvas.width = w
+          canvas.height = h
+        }
+
+        if (video.readyState >= 2) resizeCanvas()
+        else video.addEventListener("loadedmetadata", resizeCanvas, { once: true })
+
+        setCamStatus("active")
+        cameraReadyTimeRef.current = Date.now()
+
+        const tick = async () => {
+          if (cancelled) return
+
+          const vw = video.videoWidth
+          const vh = video.videoHeight
+
+          if (vw > 0 && vh > 0) {
+            if (canvas.width !== vw || canvas.height !== vh) {
+              canvas.width = vw
+              canvas.height = vh
+            }
+          }
+
+          if (video.readyState >= 2 && vw > 0 && vh > 0 && detectorRef.current && !inFlightRef.current) {
+            inFlightRef.current = true
+            try {
+              await (detectorRef.current as any).send({ image: video })
+            } catch (e) {
+              // Swallow detection errors to keep loop running
+            } finally {
+              inFlightRef.current = false
+            }
+          }
+
+          const now = Date.now()
+          if (objectDetectorRef.current && now - lastPhoneCheckRef.current >= PHONE_CHECK_INTERVAL && video.readyState >= 2 && vw > 0 && vh > 0) {
+            lastPhoneCheckRef.current = now
+            try {
+              const predictions = await (objectDetectorRef.current as any).detect(video)
+              predictions?.forEach((p: any) => {
+                if (p.class === "cell phone" && p.score > 0.6) {
+                  const ctx = canvas.getContext("2d")
+                  if (!ctx) return
+                  ctx.strokeStyle = "#FF0000"
+                  ctx.lineWidth = 3
+                  ctx.strokeRect(p.bbox[0], p.bbox[1], p.bbox[2], p.bbox[3])
+                }
+              })
+            } catch (e) {
+              // Ignore phone detection errors
+            }
+          }
+
+          animationFrameRef.current = requestAnimationFrame(tick)
+        }
+
+        animationFrameRef.current = requestAnimationFrame(tick)
+      } catch (err) {
+        if (cancelled) return
+        setCamStatus("error")
+      }
+    }
+
+    setup()
+
+    return () => {
+      cancelled = true
+      if (animationFrameRef.current) cancelAnimationFrame(animationFrameRef.current)
+      const video = videoRef.current
+      if (video?.srcObject) {
+        ;(video.srcObject as MediaStream).getTracks().forEach(track => track.stop())
+        video.srcObject = null
+      }
+    }
+  }, [])
+
+  const faceColor =
+    faceStatus === "ok"
+      ? "#10B981"
+      : faceStatus === "multiple"
+        ? "#F59E0B"
+        : "#ef4444"
+
+  const statusText =
+    camStatus === "loading"
+      ? "Starting camera..."
+      : camStatus === "denied"
+        ? "Camera access denied"
+        : camStatus === "error"
+          ? "Camera error"
+          : faceStatus === "detecting"
+            ? "Detecting face..."
+            : faceStatus === "ok"
+              ? "Camera Active - Face Detected"
+              : faceStatus === "multiple"
+                ? "Multiple Faces Detected!"
+                : "Face Not Detected!"
+
+  return (
+    <div className="mb-3">
+      <div className="flex items-center justify-between mb-2">
+        <div className="flex items-center gap-1.5">
+          <Camera className="w-3.5 h-3.5 text-gray-600" />
+          <span className="text-[10px] font-bold text-gray-600 uppercase tracking-wider">Proctoring Camera</span>
+        </div>
+        <div className="flex items-center gap-1">
+          <span className={`w-1.5 h-1.5 rounded-full ${camStatus === "active" ? "bg-red-500 animate-pulse" : "bg-gray-400"}`} />
+          <span className={`text-[10px] font-semibold ${camStatus === "active" ? "text-red-500" : "text-gray-400"}`}>
+            {camStatus === "active" ? "REC" : "OFF"}
+          </span>
+        </div>
+      </div>
+      <div className="bg-[#0e1117] rounded-xl overflow-hidden aspect-video relative flex items-center justify-center">
+        {/* Live video feed */}
+        <video
+          ref={videoRef}
+          autoPlay
+          muted
+          playsInline
+          className="absolute inset-0 w-full h-full object-cover opacity-0"
+        />
+        <canvas
+          ref={canvasRef}
+          width={640}
+          height={480}
+          className={`absolute inset-0 w-full h-full object-cover rounded-xl ${camStatus === "active" ? "opacity-80" : "opacity-0"}`}
+        />
+
+        {/* Face detection overlay circle */}
+        {camStatus === "active" && (
+          <div
+            className="relative z-10 w-16 h-16 rounded-full border-2 border-dashed flex items-center justify-center transition-colors duration-500"
+            style={{ borderColor: faceColor }}
+          >
+            <div
+              className="w-10 h-10 rounded-full transition-colors duration-500"
+              style={{ backgroundColor: faceStatus === "ok" ? "transparent" : "rgba(100,100,100,0.4)" }}
+            />
+          </div>
+        )}
+
+        {/* Status messages for non-active states */}
+        {camStatus !== "active" && (
+          <div className="flex flex-col items-center gap-2 z-10">
+            <Camera className="w-8 h-8 text-gray-600" />
+            <p className="text-[10px] text-gray-400 text-center px-3">{statusText}</p>
+          </div>
+        )}
+
+        {/* Status label at bottom */}
+        <p
+          className="absolute bottom-2 left-0 right-0 text-center text-[9px] z-20 font-semibold transition-colors duration-300"
+          style={{ color: camStatus === "active" ? faceColor : "#9ca3af" }}
+        >
+          {statusText}
+        </p>
+
+        {/* Multiple faces warning badge */}
+        {faceStatus === "multiple" && (
+          <div className="absolute top-2 left-0 right-0 flex justify-center z-20">
+            <span className="bg-amber-500 text-white text-[9px] font-bold px-2 py-0.5 rounded-full animate-pulse">
+              MULTIPLE FACES DETECTED
+            </span>
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
+
+// ─── Section Tabs ─────────────────────────────────────────────────────────────
+
+export type QuestionStatus = "answered" | "not-answered" | "review" | "not-visited"
+
+export const statusColorMap: Record<QuestionStatus, string> = {
+  answered: "bg-[#10B981] text-white",
+  "not-answered": "bg-red-500 text-white",
+  review: "bg-[#F59E0B] text-white",
+  "not-visited": "bg-gray-100 text-gray-500",
+}

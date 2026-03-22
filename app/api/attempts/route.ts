@@ -1,0 +1,55 @@
+import { NextResponse } from "next/server"
+import connectDB from "@/lib/mongodb"
+import Attempt from "@/models/Attempt"
+import Exam from "@/models/Exam"
+
+// POST /api/attempts - start an exam attempt
+export async function POST(req: Request) {
+  try {
+    await connectDB()
+    const { examId, studentName, studentEmail, rollNumber } = await req.json()
+    if (!examId || !studentName || !studentEmail || !rollNumber) {
+      return NextResponse.json({ error: "All fields required" }, { status: 400 })
+    }
+
+    // Check if already has an active attempt
+    const existing = await Attempt.findOne({
+      examId,
+      rollNumber,
+      status: "in-progress",
+    })
+    if (existing) {
+      return NextResponse.json({ attempt: existing })
+    }
+
+    const attempt = await Attempt.create({
+      examId,
+      studentName,
+      studentEmail,
+      rollNumber,
+      startedAt: new Date(),
+      answers: [],
+      proctoring: { warnings: 0, events: [] },
+    })
+
+    return NextResponse.json({ attempt }, { status: 201 })
+  } catch (error) {
+    console.error("[v0] Start attempt error:", error)
+    return NextResponse.json({ error: "Internal server error" }, { status: 500 })
+  }
+}
+
+// GET /api/attempts?examId=...
+export async function GET(req: Request) {
+  try {
+    await connectDB()
+    const { searchParams } = new URL(req.url)
+    const examId = searchParams.get("examId")
+    const query = examId ? { examId } : {}
+    const attempts = await Attempt.find(query).sort({ startedAt: -1 }).lean()
+    return NextResponse.json({ attempts })
+  } catch (error) {
+    console.error("[v0] Get attempts error:", error)
+    return NextResponse.json({ error: "Internal server error" }, { status: 500 })
+  }
+}
