@@ -27,10 +27,14 @@ export async function POST(req: Request) {
   try {
     await connectDB()
     const body = await req.json()
+    console.log("Creating exam with body:", JSON.stringify(body, null, 2))
     const exam = await Exam.create({ ...body, createdBy: session.id })
     return NextResponse.json({ exam }, { status: 201 })
   } catch (error) {
-    console.error("Create exam error:", error)
+    console.error("Create exam error detail:", error)
+    if (error instanceof Error) {
+      return NextResponse.json({ error: error.message }, { status: 400 })
+    }
     return NextResponse.json({ error: "Internal server error" }, { status: 500 })
   }
 }

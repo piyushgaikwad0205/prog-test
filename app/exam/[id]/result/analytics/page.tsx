@@ -145,7 +145,7 @@ function DonutChart({ segments, size = 160, strokeWidth = 28, centerLabel, cente
   )
 }
 
-function BarChart({ data }: { data: { label: string; value: number; color: string }[] }) {
+function BarChart({ data, showResults = true }: { data: { label: string; value: number; color: string }[], showResults?: boolean }) {
   const maxVal = Math.max(...data.map(d => d.value), 1)
   const barH = 140
 
@@ -155,7 +155,8 @@ function BarChart({ data }: { data: { label: string; value: number; color: strin
         const h = (d.value / maxVal) * barH
         return (
           <div key={d.label} className="flex flex-col items-center gap-1">
-            <span className="text-[11px] font-bold" style={{ color: d.color }}>{d.value}%</span>
+            {showResults && <span className="text-[11px] font-bold" style={{ color: d.color }}>{d.value}%</span>}
+            {!showResults && <span className="text-[11px] font-bold h-[16.5px]" />}
             <div
               className="rounded-t-lg transition-all duration-700 w-12"
               style={{ height: `${h}px`, backgroundColor: d.color }}
@@ -210,6 +211,7 @@ function AnalyticsResultInner({ params }: { params: Promise<{ id: string }> }) {
   const [error, setError] = useState("")
   const [questionFilter, setQuestionFilter] = useState<"all" | "correct" | "incorrect" | "skipped">("all")
   const [showAllQuestions, setShowAllQuestions] = useState(false)
+  const [showResults, setShowResults] = useState(true)
 
   useEffect(() => {
     if (!attemptId) { router.push(`/exam/${id}`); return }
@@ -222,6 +224,7 @@ function AnalyticsResultInner({ params }: { params: Promise<{ id: string }> }) {
         if (!examRes.exam) { setError("Exam not found"); setLoading(false); return }
         setAttempt(attemptRes.attempt)
         setExamFull(examRes.exam)
+        setShowResults(attemptRes.showResults ?? true)
         setLoading(false)
       })
       .catch(() => { setError("Failed to load results"); setLoading(false) })
@@ -541,6 +544,8 @@ function AnalyticsResultInner({ params }: { params: Promise<{ id: string }> }) {
     }
   }
 
+
+
   return (
     <div className="min-h-screen bg-[#f8f9fc] font-sans">
       {/* ─── Top Header ───────────────────────────────────────────────────────── */}
@@ -586,9 +591,15 @@ function AnalyticsResultInner({ params }: { params: Promise<{ id: string }> }) {
               </div>
               <div className="flex-1 min-w-0">
                 <div className="flex items-center gap-2 mb-2 flex-wrap">
-                  <span className={`px-3 py-1 rounded-full text-xs font-bold ${passed ? "bg-[#10B981] text-white" : "bg-red-500 text-white"}`}>
-                    {passed ? "PASSED" : "FAILED"}
-                  </span>
+                  {showResults ? (
+                    <span className={`px-3 py-1 rounded-full text-xs font-bold ${passed ? "bg-[#10B981] text-white" : "bg-red-500 text-white"}`}>
+                      {passed ? "PASSED" : "FAILED"}
+                    </span>
+                  ) : (
+                    <span className="px-3 py-1 rounded-full text-xs font-bold bg-[#2D3A4A] text-white">
+                      SUBMITTED
+                    </span>
+                  )}
                   <span className="text-xs text-gray-400">{formattedDate}</span>
                 </div>
                 <h1 className="text-xl font-extrabold text-[#1a2535] mb-0.5">{exam.title}</h1>
@@ -597,8 +608,12 @@ function AnalyticsResultInner({ params }: { params: Promise<{ id: string }> }) {
                 </p>
                 <div className="flex items-center gap-6 flex-wrap">
                   <div>
-                    <p className="text-[10px] text-gray-400 uppercase tracking-wide font-semibold">Total Marks</p>
-                    <p className="text-lg font-extrabold text-[#1a2535]">{attempt.score} / {attempt.maxScore}</p>
+                    <p className="text-[10px] text-gray-400 uppercase tracking-wide font-semibold">
+                      {showResults ? "Total Marks" : "Status"}
+                    </p>
+                    <p className="text-lg font-extrabold text-[#1a2535]">
+                      {showResults ? `${attempt.score} / ${attempt.maxScore}` : "Graded"}
+                    </p>
                   </div>
                   <div>
                     <p className="text-[10px] text-gray-400 uppercase tracking-wide font-semibold">Questions</p>
@@ -634,15 +649,19 @@ function AnalyticsResultInner({ params }: { params: Promise<{ id: string }> }) {
                 <div className="flex items-center gap-2 px-3 py-2.5 bg-blue-50 rounded-lg border border-blue-100">
                   <Target size={16} className="text-blue-500 shrink-0" />
                   <span className="text-sm font-medium text-gray-600">Accuracy</span>
-                  <span className="ml-auto text-lg font-extrabold text-blue-600">{analytics.accuracy}%</span>
+                  <span className="ml-auto text-lg font-extrabold text-blue-600">
+                    {showResults ? `${analytics.accuracy}%` : "---"}
+                  </span>
                 </div>
               </div>
               {/* Pass/Fail Banner */}
-              <div className={`mt-3 px-4 py-2 rounded-lg text-center text-xs font-semibold ${
-                passed ? "bg-green-50 text-[#10B981] border border-green-200" : "bg-red-50 text-red-500 border border-red-200"
-              }`}>
-                Pass Marks: {exam.passMarks}/{exam.totalMarks} — You scored {Math.abs(passMarksDiff)} marks {passMarksDiff >= 0 ? "above" : "below"} pass line!
-              </div>
+              {showResults && (
+                <div className={`mt-3 px-4 py-2 rounded-lg text-center text-xs font-semibold ${
+                  passed ? "bg-green-50 text-[#10B981] border border-green-200" : "bg-red-50 text-red-500 border border-red-200"
+                }`}>
+                  Pass Marks: {exam.passMarks}/{exam.totalMarks} — You scored {Math.abs(passMarksDiff)} marks {passMarksDiff >= 0 ? "above" : "below"} pass line!
+                </div>
+              )}
             </div>
           </div>
         </div>
@@ -691,6 +710,7 @@ function AnalyticsResultInner({ params }: { params: Promise<{ id: string }> }) {
               Section-wise Performance
             </h3>
             <BarChart
+              showResults={showResults}
               data={analytics.sectionAnalyses.map((s, i) => ({
                 label: s.name,
                 value: s.percentage,
@@ -712,8 +732,10 @@ function AnalyticsResultInner({ params }: { params: Promise<{ id: string }> }) {
                   <th className="text-center py-3 px-3 text-[10px] uppercase tracking-wider text-gray-400 font-semibold">Correct</th>
                   <th className="text-center py-3 px-3 text-[10px] uppercase tracking-wider text-gray-400 font-semibold">Incorrect</th>
                   <th className="text-center py-3 px-3 text-[10px] uppercase tracking-wider text-gray-400 font-semibold">Skipped</th>
-                  <th className="text-center py-3 px-3 text-[10px] uppercase tracking-wider text-gray-400 font-semibold">Marks</th>
-                  <th className="py-3 px-3 text-[10px] uppercase tracking-wider text-gray-400 font-semibold text-right w-[180px]">Score</th>
+                  {showResults && <th className="text-center py-3 px-3 text-[10px] uppercase tracking-wider text-gray-400 font-semibold">Marks</th>}
+                  <th className="py-3 px-3 text-[10px] uppercase tracking-wider text-gray-400 font-semibold text-right w-[180px]">
+                    {showResults ? "Score" : "Efficiency"}
+                  </th>
                 </tr>
               </thead>
               <tbody>
@@ -729,7 +751,7 @@ function AnalyticsResultInner({ params }: { params: Promise<{ id: string }> }) {
                     <td className="py-3 px-3 text-center font-semibold text-[#10B981]">{sec.correct}</td>
                     <td className="py-3 px-3 text-center font-semibold text-red-500">{sec.incorrect}</td>
                     <td className="py-3 px-3 text-center font-semibold text-amber-500">{sec.skipped}</td>
-                    <td className="py-3 px-3 text-center text-gray-600">{sec.marksObtained} / {sec.maxMarks}</td>
+                    {showResults && <td className="py-3 px-3 text-center text-gray-600">{sec.marksObtained} / {sec.maxMarks}</td>}
                     <td className="py-3 px-3">
                       <div className="flex items-center gap-2 justify-end">
                         <div className="w-24 bg-gray-100 rounded-full h-2">
@@ -741,9 +763,11 @@ function AnalyticsResultInner({ params }: { params: Promise<{ id: string }> }) {
                             }}
                           />
                         </div>
-                        <span className="text-xs font-bold min-w-[32px] text-right" style={{ color: getSectionColor(i) }}>
-                          {sec.percentage}%
-                        </span>
+                        {showResults && (
+                          <span className="text-xs font-bold min-w-[32px] text-right" style={{ color: getSectionColor(i) }}>
+                            {sec.percentage}%
+                          </span>
+                        )}
                       </div>
                     </td>
                   </tr>
@@ -780,8 +804,13 @@ function AnalyticsResultInner({ params }: { params: Promise<{ id: string }> }) {
             )}
             {displayedQuestions.map((qa, idx) => {
               const globalIdx = analytics.questionAnalyses.indexOf(qa) + 1
-              const borderColor = qa.isSkipped ? "#f59e0b" : qa.isCorrect ? "#10B981" : "#ef4444"
-              const bgColor = qa.isSkipped ? "bg-amber-50/40" : qa.isCorrect ? "bg-green-50/40" : "bg-red-50/40"
+              // If results are hidden, use neutral colors for attempted questions
+              const borderColor = !showResults 
+                ? (qa.isSkipped ? "#f59e0b" : "#3b82f6") 
+                : (qa.isSkipped ? "#f59e0b" : qa.isCorrect ? "#10B981" : "#ef4444")
+              const bgColor = !showResults
+                ? (qa.isSkipped ? "bg-amber-50/40" : "bg-blue-50/40")
+                : (qa.isSkipped ? "bg-amber-50/40" : qa.isCorrect ? "bg-green-50/40" : "bg-red-50/40")
 
               return (
                 <div key={`${qa.question._id}-${idx}`} className={`rounded-xl border-l-4 p-4 ${bgColor}`} style={{ borderLeftColor: borderColor }}>
@@ -793,51 +822,56 @@ function AnalyticsResultInner({ params }: { params: Promise<{ id: string }> }) {
                       <span className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${TYPE_COLORS[qa.question.type] || "bg-gray-100 text-gray-600"}`}>
                         {TYPE_LABELS[qa.question.type] || qa.question.type}
                       </span>
-                      <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-gray-100 text-gray-500">
-                        {qa.question.marks} Mark{qa.question.marks !== 1 ? "s" : ""}
-                      </span>
+                      {showResults && (
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-gray-100 text-gray-500">
+                          {qa.question.marks} Mark{qa.question.marks !== 1 ? "s" : ""}
+                        </span>
+                      )}
                     </div>
                     <div className="flex items-center gap-1.5 shrink-0">
-                      <span className={`text-xs font-semibold ${qa.isSkipped ? "text-amber-500" : qa.isCorrect ? "text-[#10B981]" : "text-red-500"}`}>
-                        {qa.isSkipped ? `Skipped — 0 marks` : qa.isCorrect ? `+${qa.marksEarned} marks earned` : `0 marks earned`}
+                      <span className={`text-xs font-semibold ${!showResults ? (qa.isSkipped ? "text-amber-500" : "text-blue-500") : (qa.isSkipped ? "text-amber-500" : qa.isCorrect ? "text-[#10B981]" : "text-red-500")}`}>
+                        {showResults 
+                          ? (qa.isSkipped ? `Skipped — 0 marks` : qa.isCorrect ? `+${qa.marksEarned} marks earned` : `0 marks earned`)
+                          : (qa.isSkipped ? `Skipped` : "Attempted")
+                        }
                       </span>
                       {qa.isSkipped ? (
                         <span className="w-5 h-5 rounded-full bg-amber-400 flex items-center justify-center">
                           <span className="text-white text-[10px] font-bold">—</span>
                         </span>
-                      ) : qa.isCorrect ? (
-                        <CheckCircle2 size={18} className="text-[#10B981]" />
+                      ) : showResults ? (
+                        qa.isCorrect ? <CheckCircle2 size={18} className="text-[#10B981]" /> : <XCircle size={18} className="text-red-500" />
                       ) : (
-                        <XCircle size={18} className="text-red-500" />
+                        <CheckCircle2 size={18} className="text-blue-500" />
                       )}
                     </div>
                   </div>
 
                   <p className="text-sm text-[#1a2535] font-medium mb-3 leading-relaxed">{qa.question.questionText}</p>
 
-                  <div className="flex items-center gap-4 flex-wrap text-xs">
-                    <div className="flex items-center gap-1.5">
-                      <span className="text-gray-400">Your Answer:</span>
-                      {qa.isSkipped ? (
-                        <span className="px-2.5 py-1 rounded-md bg-amber-100 text-amber-700 font-semibold">Skipped</span>
-                      ) : (
-                        <span className={`px-2.5 py-1 rounded-md font-semibold ${qa.isCorrect ? "bg-green-100 text-green-700" : "bg-red-100 text-red-700"}`}>
-                          {formatAnswer(qa.studentAnswer, qa.question)}
-                        </span>
+                    <div className="flex items-center gap-4 flex-wrap text-xs">
+                      <div className="flex items-center gap-1.5">
+                        <span className="text-gray-400">Your Answer:</span>
+                        {qa.isSkipped ? (
+                          <span className="px-2.5 py-1 rounded-md bg-amber-100 text-amber-700 font-semibold">Skipped</span>
+                        ) : (
+                          <span className={`px-2.5 py-1 rounded-md font-semibold ${showResults ? (qa.isCorrect ? "bg-green-100 text-green-700" : "bg-red-100 text-red-700") : "bg-blue-100 text-blue-700"}`}>
+                            {formatAnswer(qa.studentAnswer, qa.question)}
+                          </span>
+                        )}
+                      </div>
+                      {showResults && (qa.question.type === "mcq" || qa.question.type === "truefalse" || qa.question.type === "fillblanks") && (
+                        <div className="flex items-center gap-1.5">
+                          <span className="text-gray-400">Correct Answer:</span>
+                          <span className="px-2.5 py-1 rounded-md bg-green-100 text-green-700 font-semibold">
+                            {formatCorrectAnswer(qa.question)}
+                          </span>
+                        </div>
                       )}
                     </div>
-                    {(qa.question.type === "mcq" || qa.question.type === "truefalse" || qa.question.type === "fillblanks") && (
-                      <div className="flex items-center gap-1.5">
-                        <span className="text-gray-400">Correct Answer:</span>
-                        <span className="px-2.5 py-1 rounded-md bg-green-100 text-green-700 font-semibold">
-                          {formatCorrectAnswer(qa.question)}
-                        </span>
-                      </div>
-                    )}
-                  </div>
 
                   {/* Explanation */}
-                  {(qa.question as any).explanation && !qa.isCorrect && (
+                  {showResults && (qa.question as any).explanation && !qa.isCorrect && (
                     <div className="mt-2 px-3 py-2 bg-blue-50 rounded-lg border border-blue-100">
                       <p className="text-xs text-blue-700">
                         <span className="font-semibold">Explanation:</span> {(qa.question as any).explanation}

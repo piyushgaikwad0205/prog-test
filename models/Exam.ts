@@ -11,12 +11,14 @@ export interface IQuestion {
   wordLimit?: number
   blanks?: { id: number; label: string; answer: string }[]
   codeTemplate?: string
+  codeTemplates?: Record<string, string>
   testCases?: { input: string; expectedOutput: string; hidden?: boolean }[]
   constraints?: string[]
   timeLimit?: number
   memoryLimit?: number
   scoringMode?: "all" | "partial"
   driverCode?: Record<string, string>
+  languages?: string[]
 }
 
 export interface IExam extends Document {
@@ -58,18 +60,20 @@ const QuestionSchema = new Schema<IQuestion>({
   wordLimit: Number,
   blanks: [{ id: Number, label: String, answer: String }],
   codeTemplate: String,
+  codeTemplates: { type: Map, of: String },
   testCases: [{ input: String, expectedOutput: String, hidden: Boolean }],
   constraints: [String],
   timeLimit: Number,
   memoryLimit: Number,
   scoringMode: { type: String, enum: ["all", "partial"], default: "partial" },
   driverCode: { type: Map, of: String },
+  languages: [String],
 })
 
 const ExamSchema = new Schema<IExam>(
   {
     title: { type: String, required: true },
-    subject: { type: String, required: true },
+    subject: { type: String, default: "" },
     description: { type: String, default: "" },
     instructions: [String],
     duration: { type: Number, required: true },
@@ -105,6 +109,9 @@ const ExamSchema = new Schema<IExam>(
   { timestamps: true }
 )
 
-// Safe model registration: use cached model if already registered to avoid OverwriteModelError
-export default (mongoose.models.Exam as mongoose.Model<IExam>) ||
-  mongoose.model<IExam>("Exam", ExamSchema)
+// Force re-register model to pick up schema changes in dev mode
+if (mongoose.models.Exam) {
+  delete mongoose.models.Exam
+}
+
+export default mongoose.model<IExam>("Exam", ExamSchema)

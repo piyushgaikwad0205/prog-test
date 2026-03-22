@@ -4,7 +4,7 @@ import { useState, useRef, useEffect, use } from "react"
 import { useRouter } from "next/navigation"
 import Link from "next/link"
 import {
-  Check, Plus, X, Trash2, Search, AlertCircle,
+  Check, Plus, X, Trash2, Search, AlertCircle, Info,
   FileText, CheckSquare, List, Code2, AlignLeft, Loader2
 } from "lucide-react"
 
@@ -38,12 +38,10 @@ interface CodingQuestion {
   id: string; type: "coding"
   questionText: string; difficulty: Difficulty; marks: number
   codeTemplate: string
+  codeTemplates: Record<string, string>
+  driverCode: Record<string, string>
   testCases: { input: string; expectedOutput: string; hidden?: boolean }[]
-  constraints: string[]
-  timeLimit: number
-  memoryLimit: number
-  scoringMode: "all" | "partial"
-  driverCode?: Record<string, string>
+  constraints: string[]; languages: string[]
 }
 type Question = MCQQuestion | TrueFalseQuestion | DescriptiveQuestion | FillBlanksQuestion | CodingQuestion
 
@@ -61,11 +59,32 @@ interface Step2Form {
 const inputCls = "w-full px-3.5 py-2.5 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#10B981]/30 focus:border-[#10B981] bg-white"
 const labelCls = "block text-sm font-medium text-[#2D3A4A] mb-1.5"
 
+// ─── Constants ────────────────────────────────────────────────────────────────
+
+const DEFAULT_TEMPLATES: Record<string, string> = {
+  python: "class Solution:\n    def solve(self, input_val):\n        # Write your code here\n        pass\n",
+  javascript: "class Solution {\n    solve(inputVal) {\n        // Write your code here\n    }\n}\n",
+  java: "public class Solution {\n    public Object solve(Object inputVal) {\n        // Write your code here\n        return null;\n    }\n}",
+  cpp: "#include <iostream>\n#include <string>\n#include <vector>\n\nclass Solution {\npublic:\n    std::string solve(std::string input) {\n        // Write your code here\n        return \"\";\n    }\n};",
+  go: "package main\n\nimport \"fmt\"\n\ntype Solution struct{}\n\nfunc (s *Solution) Solve(input interface{}) interface{} {\n    // Write your code here\n    return nil\n}",
+  rust: "struct Solution;\n\nimpl Solution {\n    pub fn solve(input: String) -> String {\n        // Write your code here\n        String::new()\n    }\n}"
+}
+
+const DEFAULT_DRIVERS: Record<string, string> = {
+  python: "if __name__ == '__main__':\n    import sys, json\n    sol = Solution()\n    for line in sys.stdin:\n        if not line.strip(): continue\n        try:\n            data = json.loads(line)\n            result = sol.solve(*data) if isinstance(data, list) else sol.solve(data)\n            print(json.dumps(result))\n        except Exception as e: sys.stderr.write(str(e))",
+  javascript: "const readline = require('readline');\nconst rl = readline.createInterface({ input: process.stdin });\nconst sol = new Solution();\nrl.on('line', (line) => {\n    if (!line.trim()) return;\n    try {\n        const data = JSON.parse(line);\n        const result = Array.isArray(data) ? sol.solve(...data) : sol.solve(data);\n        console.log(JSON.stringify(result));\n    }\n    catch (e) { console.error(e); }\n});",
+  java: "import java.util.Scanner;\npublic class Main {\n    public static void main(String[] args) {\n        Scanner sc = new Scanner(System.in);\n        Solution sol = new Solution();\n        while (sc.hasNextLine()) {\n            String line = sc.nextLine();\n            if (line.trim().isEmpty()) continue;\n            System.out.println(sol.solve(line));\n        }\n    }\n}",
+  cpp: "#include <iostream>\n#include <string>\nint main() {\n    std::string line;\n    Solution sol;\n    while (std::getline(std::cin, line)) {\n        if (line.empty()) continue;\n        std::cout << sol.solve(line) << std::endl;\n    }\n    return 0;\n}",
+  go: "func main() {\n    var input string\n    sol := Solution{}\n    for {\n        _, err := fmt.Scanln(&input)\n        if err != nil { break }\n        fmt.Println(sol.Solve(input))\n    }\n}",
+  rust: "fn main() {\n    use std::io::{self, BufRead};\n    let stdin = io::stdin();\n    for line in stdin.lock().lines() {\n        let s = line.unwrap();\n        if s.trim().is_empty() { continue; }\n        println!(\"{}\", Solution::solve(s));\n    }\n}"
+}
+
 const DIFFICULTY_COLORS: Record<Difficulty, string> = {
   easy: "bg-green-100 text-green-700",
   medium: "bg-yellow-100 text-yellow-700",
   hard: "bg-red-100 text-red-700",
 }
+
 const TYPE_META: Record<QuestionType, { label: string; color: string; icon: React.ReactNode }> = {
   mcq:         { label: "MCQ",         color: "bg-blue-100 text-blue-700",     icon: <List size={13}/> },
   descriptive: { label: "Descriptive", color: "bg-purple-100 text-purple-700", icon: <AlignLeft size={13}/> },
@@ -389,131 +408,145 @@ function FillBlanksModal({ onSave, onClose, initial }: { onSave: (q: FillBlanksQ
   )
 }
 
-function CodingModal({ onSave, onClose, initial }: { onSave: (q: CodingQuestion) => void; onClose: () => void; initial?: CodingQuestion }) {
+function CodingModal({ onSave, onClose, initial }: {
+  onSave: (q: CodingQuestion) => void; onClose: () => void; initial?: CodingQuestion
+}) {
   const blank = (): CodingQuestion => ({
     id: Math.random().toString(36).slice(2), type: "coding",
-    questionText: "", difficulty: "medium", marks: 10,
-    codeTemplate: "# Write your solution here\n",
-    testCases: [{ input: "", expectedOutput: "", hidden: false }],
-    constraints: [], timeLimit: 5, memoryLimit: 128, scoringMode: "partial",
-    driverCode: {
-      python: "# Driver code for Python\nimport sys\n# Student code is prepended\nif __name__ == \"__main__\":\n    line = sys.stdin.read().strip()\n    nums = eval(line) if line else []\n    sol = Solution()\n    print(sol.sortArrayByParity(nums))",
-      javascript: "// Driver code for JavaScript\nconst fs = require('fs');\n// Student code is prepended\nconst input = fs.readFileSync(0, 'utf8').trim();\nconst nums = JSON.parse(input);\nconst sol = new Solution();\nconsole.log(JSON.stringify(sol.sortArrayByParity(nums)));"
-    }
+    questionText: "", difficulty: "hard", marks: 15,
+    codeTemplate: "",
+    codeTemplates: { ...DEFAULT_TEMPLATES },
+    driverCode: { ...DEFAULT_DRIVERS },
+    testCases: [{ input: "", expectedOutput: "" }],
+    constraints: [], languages: ["Python", "JavaScript"]
   })
-  const [q, setQ] = useState<CodingQuestion>(initial ?? blank())
+
+  // Merge initial data with defaults for missing fields (new multi-lang support)
+  const [q, setQ] = useState<CodingQuestion>(() => {
+    const base = initial ?? blank()
+    const templates = { ...DEFAULT_TEMPLATES, ...(base.codeTemplates || {}) }
+    const drivers = { ...DEFAULT_DRIVERS, ...(base.driverCode || {}) }
+    const langs = base.languages?.length ? base.languages : ["Python", "JavaScript"]
+    return { ...base, codeTemplates: templates, driverCode: drivers, languages: langs }
+  })
+  const [activeLang, setActiveLang] = useState<string>(q.languages[0]?.toLowerCase() || "python")
   const [error, setError] = useState("")
-  const [newConstraint, setNewConstraint] = useState("")
-  const [selectedLang, setSelectedLang] = useState("python")
 
   const save = () => {
-    if (!q.questionText.trim()) return setError("Question text is required")
-    if (q.testCases.length === 0) return setError("Add at least one test case")
-    if (q.testCases.some(tc => !tc.expectedOutput.trim())) return setError("All test cases need an expected output")
+    if (!q.questionText.trim()) return setError("Problem statement is required")
+    if (q.languages.length === 0) return setError("At least one language must be enabled")
     onSave(q); onClose()
-  }
-
-  const addTestCase = () => setQ({ ...q, testCases: [...q.testCases, { input: "", expectedOutput: "", hidden: false }] })
-  const removeTestCase = (i: number) => setQ({ ...q, testCases: q.testCases.filter((_, j) => j !== i) })
-  const updateTestCase = (i: number, field: string, value: unknown) => {
-    const t = [...q.testCases]; t[i] = { ...t[i], [field]: value }; setQ({ ...q, testCases: t })
-  }
-
-  const addConstraint = () => {
-    if (!newConstraint.trim()) return
-    setQ({ ...q, constraints: [...q.constraints, newConstraint.trim()] })
-    setNewConstraint("")
   }
 
   return (
     <ModalShell title={initial ? "Edit Coding Question" : "Add Coding Question"} icon={<div className="w-9 h-9 rounded-lg bg-red-50 flex items-center justify-center"><Code2 size={18} className="text-red-600"/></div>} onClose={onClose}>
-      <div className="space-y-5">
-        {/* Question Text */}
+      <div className="space-y-4 pb-4 overflow-y-auto max-h-[85vh] px-1">
+        <div className="bg-blue-50 border border-blue-100 rounded-xl p-3 text-[11px] text-blue-700 leading-relaxed">
+          <p className="font-bold mb-1 flex items-center gap-1"><Info size={12}/> How to create a LeetCode-style problem:</p>
+          <ol className="list-decimal list-inside space-y-0.5 ml-1">
+            <li>Write the <b>Problem Statement</b> and set <b>Marks</b>.</li>
+            <li>Enable the <b>Languages</b> you want to support.</li>
+            <li>Under each language tab, the <b>Initial Template</b> is what the student sees.</li>
+            <li>The <b>Driver Code</b> (hidden) is what executes the student's code and reads test cases via <code>stdin</code>.</li>
+            <li>Add <b>Test Cases</b> with the specific inputs your Driver expects.</li>
+          </ol>
+        </div>
+
         <div>
           <label className={labelCls}>Problem Statement *</label>
-          <textarea value={q.questionText} onChange={e => setQ({...q, questionText: e.target.value})} rows={5}
-            placeholder="Describe the problem, include examples in the text..."
+          <textarea value={q.questionText} onChange={e => setQ({...q, questionText: e.target.value})}
+            rows={4} placeholder="Describe the problem clearly..."
             className={inputCls + " resize-none"} />
         </div>
-
-        {/* Difficulty + Marks + Scoring */}
-        <div className="grid grid-cols-3 gap-3">
-          <div><label className={labelCls}>Difficulty</label>
+        <div className="grid grid-cols-2 gap-4">
+          <div>
+            <label className={labelCls}>Difficulty *</label>
             <select value={q.difficulty} onChange={e => setQ({...q, difficulty: e.target.value as Difficulty})} className={inputCls}>
-              <option value="easy">Easy</option><option value="medium">Medium</option><option value="hard">Hard</option>
+              <option value="easy">Easy</option>
+              <option value="medium">Medium</option>
+              <option value="hard">Hard</option>
             </select>
           </div>
-          <div><label className={labelCls}>Marks</label>
+          <div>
+            <label className={labelCls}>Marks *</label>
             <input type="number" value={q.marks} onChange={e => setQ({...q, marks: +e.target.value})} min={1} className={inputCls} />
           </div>
-          <div><label className={labelCls}>Scoring</label>
-            <select value={q.scoringMode} onChange={e => setQ({...q, scoringMode: e.target.value as "all" | "partial"})} className={inputCls}>
-              <option value="partial">Partial (per test case)</option>
-              <option value="all">All-or-Nothing</option>
-            </select>
-          </div>
         </div>
 
-        {/* Time + Memory */}
-        <div className="grid grid-cols-2 gap-3">
-          <div><label className={labelCls}>Time Limit (seconds)</label>
-            <input type="number" value={q.timeLimit} onChange={e => setQ({...q, timeLimit: +e.target.value})} min={1} max={30} className={inputCls} />
-          </div>
-          <div><label className={labelCls}>Memory Limit (MB)</label>
-            <input type="number" value={q.memoryLimit} onChange={e => setQ({...q, memoryLimit: +e.target.value})} min={32} max={512} className={inputCls} />
-          </div>
-        </div>
-
-        {/* Driver Code (Hidden from student) */}
         <div>
-          <label className={labelCls}>Driver Code <span className="text-xs text-gray-400">(Harness to call student function)</span></label>
-          <div className="flex gap-2 mb-2">
-            {['python', 'javascript'].map(l => (
-              <button key={l} type="button" 
-                onClick={() => setSelectedLang(l)}
-                className={`px-3 py-1 text-xs rounded-md border ${selectedLang === l ? 'bg-[#2D3A4A] text-white' : 'bg-white text-gray-500 hover:bg-gray-50'}`}>
-                {l.toUpperCase()}
-              </button>
-            ))}
+          <label className={labelCls}>Enabled Languages</label>
+          <div className="flex gap-2 flex-wrap mb-4">
+            {["Python","Java","C++","JavaScript","Go","Rust"].map(lang => {
+              const active = q.languages.includes(lang)
+              return (
+                <button key={lang} type="button" onClick={() => setQ(prev => {
+                  const langs = active ? prev.languages.filter(l => l !== lang) : [...prev.languages, lang]
+                  return { ...prev, languages: langs }
+                })} className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-all
+                  ${active ? "bg-[#2D3A4A] text-white border-[#2D3A4A] shadow-md" : "bg-white border-gray-100 text-gray-500 hover:border-gray-300"}`}>
+                  {lang}
+                </button>
+              )
+            })}
           </div>
-          <textarea 
-            value={q.driverCode?.[selectedLang] || ""} 
-            onChange={e => setQ({
-              ...q, 
-              driverCode: { ...(q.driverCode || {}), [selectedLang]: e.target.value }
-            })} 
-            rows={6}
-            placeholder={`Enter ${selectedLang} driver code...`} 
-            className={inputCls + " resize-none font-mono text-[11px] bg-gray-50"} />
-        </div>
 
-        {/* Constraints */}
-        <div>
-          <label className={labelCls}>Constraints</label>
-          <div className="flex gap-2 mb-2">
-            <input value={newConstraint} onChange={e => setNewConstraint(e.target.value)}
-              onKeyDown={e => e.key === "Enter" && addConstraint()}
-              placeholder="e.g. 1 ≤ n ≤ 10^5" className={inputCls + " flex-1"} />
-            <button type="button" onClick={addConstraint}
-              className="px-3 py-2 bg-[#2D3A4A] text-white text-xs font-semibold rounded-lg hover:bg-[#1e2a38]">Add</button>
-          </div>
-          {q.constraints.length > 0 && (
-            <div className="flex flex-wrap gap-1.5">
-              {q.constraints.map((c, i) => (
-                <span key={i} className="flex items-center gap-1 px-2 py-1 bg-amber-50 text-amber-700 text-xs rounded-full border border-amber-200">
-                  {c}
-                  <button onClick={() => setQ({...q, constraints: q.constraints.filter((_,j) => j !== i)})} className="hover:text-red-500"><X size={10}/></button>
-                </span>
-              ))}
+          {q.languages.length > 0 && (
+            <div className="border border-gray-100 rounded-2xl overflow-hidden bg-gray-50/30">
+              <div className="flex bg-gray-100/50 p-1">
+                {q.languages.map(lang => (
+                  <button
+                    key={lang}
+                    type="button"
+                    onClick={() => setActiveLang(lang.toLowerCase())}
+                    className={`flex-1 py-1.5 text-[10px] font-black uppercase tracking-wider rounded-lg transition-all ${
+                      activeLang === lang.toLowerCase() ? "bg-white text-[#2D3A4A] shadow-sm" : "text-gray-400 hover:text-gray-600"
+                    }`}
+                  >
+                    {lang}
+                  </button>
+                ))}
+              </div>
+              <div className="p-4 space-y-4">
+                <div>
+                  <div className="flex items-center justify-between mb-1.5">
+                    <label className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Initial Template</label>
+                    <span className="text-[9px] text-[#10B981] font-bold">VISIBLE TO STUDENT</span>
+                  </div>
+                  <textarea
+                    value={q.codeTemplates[activeLang] || ""}
+                    onChange={e => setQ({
+                      ...q,
+                      codeTemplates: { ...q.codeTemplates, [activeLang]: e.target.value }
+                    })}
+                    rows={6}
+                    className="w-full p-3 bg-[#1e2a38] text-white font-mono text-xs rounded-xl focus:outline-none focus:ring-1 focus:ring-blue-500/50"
+                  />
+                </div>
+                <div>
+                  <div className="flex items-center justify-between mb-1.5">
+                    <label className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Driver Code</label>
+                    <span className="text-[9px] text-red-400 font-bold">HIDDEN INTERNAL RUNNER</span>
+                  </div>
+                  <textarea
+                    value={q.driverCode[activeLang] || ""}
+                    onChange={e => setQ({
+                       ...q,
+                       driverCode: { ...q.driverCode, [activeLang]: e.target.value }
+                    })}
+                    rows={4}
+                    className="w-full p-3 bg-gray-100 text-[#2D3A4A] font-mono text-xs rounded-xl border border-gray-200 focus:outline-none"
+                  />
+                  <p className="text-[9px] text-gray-400 mt-1.5">Use <code>stdin</code> to read inputs from test cases and print output for validation.</p>
+                </div>
+              </div>
             </div>
           )}
         </div>
 
-        {/* Test Cases */}
         <div>
           <div className="flex items-center justify-between mb-2">
             <label className={labelCls + " mb-0"}>Test Cases</label>
-            <button type="button" onClick={addTestCase}
+            <button type="button" onClick={() => setQ({ ...q, testCases: [...q.testCases, { input: "", expectedOutput: "" }] })}
               className="text-xs text-[#10B981] font-semibold flex items-center gap-1 hover:text-[#059669]"><Plus size={13}/>Add Case</button>
           </div>
           <div className="space-y-3">
@@ -524,35 +557,35 @@ function CodingModal({ onSave, onClose, initial }: { onSave: (q: CodingQuestion)
                   <div className="flex items-center gap-3">
                     <label className="flex items-center gap-1.5 cursor-pointer">
                       <input type="checkbox" checked={!!tc.hidden}
-                        onChange={e => updateTestCase(i, "hidden", e.target.checked)}
+                        onChange={e => {
+                          const t = [...q.testCases]; t[i] = { ...t[i], hidden: e.target.checked }; setQ({ ...q, testCases: t })
+                        }}
                         className="w-3.5 h-3.5 accent-[#2D3A4A]" />
-                      <span className="text-xs text-gray-500">Hidden (grading only)</span>
+                      <span className="text-xs text-gray-500">Hidden</span>
                     </label>
                     {q.testCases.length > 1 && (
-                      <button onClick={() => removeTestCase(i)} className="text-gray-400 hover:text-red-500"><X size={14}/></button>
+                      <button onClick={() => setQ({ ...q, testCases: q.testCases.filter((_, j) => j !== i) })} className="text-gray-400 hover:text-red-500"><X size={14}/></button>
                     )}
                   </div>
                 </div>
                 <div className="grid grid-cols-2 gap-2">
                   <div>
                     <p className="text-[10px] font-bold text-gray-400 uppercase mb-1">Input (stdin)</p>
-                    <textarea value={tc.input} onChange={e => updateTestCase(i, "input", e.target.value)}
-                      rows={3} placeholder="Input values..." className={inputCls + " font-mono text-xs resize-none"} />
+                    <textarea value={tc.input} onChange={e => {
+                      const t = [...q.testCases]; t[i] = { ...t[i], input: e.target.value }; setQ({ ...q, testCases: t })
+                    }} rows={3} className={inputCls + " font-mono text-xs resize-none"} />
                   </div>
                   <div>
                     <p className="text-[10px] font-bold text-gray-400 uppercase mb-1">Expected Output</p>
-                    <textarea value={tc.expectedOutput} onChange={e => updateTestCase(i, "expectedOutput", e.target.value)}
-                      rows={3} placeholder="Expected output..." className={inputCls + " font-mono text-xs resize-none"} />
+                    <textarea value={tc.expectedOutput} onChange={e => {
+                      const t = [...q.testCases]; t[i] = { ...t[i], expectedOutput: e.target.value }; setQ({ ...q, testCases: t })
+                    }} rows={3} className={inputCls + " font-mono text-xs resize-none"} />
                   </div>
                 </div>
-                {tc.hidden && (
-                  <p className="text-[10px] text-amber-600 mt-1.5">⚠ Hidden — students won't see this input/output, only pass/fail</p>
-                )}
               </div>
             ))}
           </div>
         </div>
-
         {error && <p className="text-sm text-red-500 flex items-center gap-1"><AlertCircle size={14}/>{error}</p>}
       </div>
       <ModalFooter note="* required" onCancel={onClose} onSave={save} />
@@ -688,14 +721,21 @@ export default function EditExamPage({ params }: { params: Promise<{ id: string 
           allowReview: exam.settings?.allowReview ?? false,
           negativeMarking: exam.settings?.negativeMarking ?? false,
         })
-        // Flatten all questions from all sections
-        const allQ: Question[] = (exam.sections || []).flatMap((sec: { questions: Omit<Question, "id">[] }) =>
-          (sec.questions || []).map((q: Omit<Question, "id">) => ({
-            ...q,
-            id: Math.random().toString(36).slice(2),
-          }))
+        const allQ = (exam.sections || []).flatMap((sec: any) =>
+          (sec.questions || []).map((q: any) => {
+            const base = { ...q, id: Math.random().toString(36).slice(2) }
+            if (q.type === "coding") {
+              return {
+                ...base,
+                languages: q.languages?.length ? q.languages : ["Python", "JavaScript"],
+                codeTemplates: q.codeTemplates || { python: q.codeTemplate || DEFAULT_TEMPLATES.python, javascript: DEFAULT_TEMPLATES.javascript },
+                driverCode: q.driverCode || DEFAULT_DRIVERS
+              }
+            }
+            return base
+          })
         )
-        setQuestions(allQ as Question[])
+        setQuestions(allQ)
         setLoading(false)
       })
       .catch(() => { setNotFound(true); setLoading(false) })
@@ -760,28 +800,22 @@ export default function EditExamPage({ params }: { params: Promise<{ id: string 
     }
   }
 
-  if (loading) {
-    return (
-      <div className="min-h-screen bg-[#F5F6FA] flex items-center justify-center">
-        <div className="flex items-center gap-3 text-gray-500">
-          <Loader2 className="animate-spin" size={20}/>
-          <span className="text-sm">Loading exam...</span>
-        </div>
+  if (loading) return (
+    <div className="min-h-screen bg-[#F5F6FA] flex items-center justify-center">
+      <div className="flex items-center gap-3 text-gray-500">
+        <Loader2 className="animate-spin" size={20}/><span className="text-sm">Loading exam...</span>
       </div>
-    )
-  }
+    </div>
+  )
 
-  if (notFound) {
-    return (
-      <div className="min-h-screen bg-[#F5F6FA] flex items-center justify-center">
-        <div className="text-center">
-          <p className="text-2xl font-bold text-[#2D3A4A] mb-2">Exam Not Found</p>
-          <p className="text-gray-400 text-sm mb-6">This exam does not exist or has been deleted.</p>
-          <Link href="/admin/exams" className="px-5 py-2.5 bg-[#2D3A4A] text-white rounded-lg text-sm font-medium hover:bg-[#1e2a38]">Back to Exams</Link>
-        </div>
+  if (notFound) return (
+    <div className="min-h-screen bg-[#F5F6FA] flex items-center justify-center">
+      <div className="text-center">
+        <p className="text-2xl font-bold text-[#2D3A4A] mb-2">Exam Not Found</p>
+        <Link href="/admin/exams" className="px-5 py-2.5 bg-[#2D3A4A] text-white rounded-lg text-sm font-medium hover:bg-[#1e2a38]">Back to Exams</Link>
       </div>
-    )
-  }
+    </div>
+  )
 
   return (
     <div className="min-h-screen bg-[#F5F6FA]">
@@ -789,45 +823,32 @@ export default function EditExamPage({ params }: { params: Promise<{ id: string 
         <div>
           <div className="flex items-center gap-2 text-sm text-gray-400 mb-1">
             <Link href="/admin/exams" className="hover:text-[#10B981]">Exams</Link>
-            <span>/</span>
-            <span className="text-[#2D3A4A] font-medium">Edit Exam</span>
+            <span>/</span><span className="text-[#2D3A4A] font-medium">Edit Exam</span>
           </div>
           <h1 className="text-xl font-bold text-[#2D3A4A]">Edit: {step1.title}</h1>
         </div>
         <div className="flex items-center gap-3">
           <Link href="/admin/exams" className="px-4 py-2 rounded-lg border border-gray-200 text-sm font-medium text-gray-600 hover:bg-gray-50">Cancel</Link>
-          <button onClick={() => handleSubmit("draft")} disabled={saving}
-            className="px-4 py-2 rounded-lg border border-[#2D3A4A] text-[#2D3A4A] text-sm font-medium hover:bg-gray-50 disabled:opacity-60">
-            Save Draft
-          </button>
+          <button onClick={() => handleSubmit("draft")} disabled={saving} className="px-4 py-2 rounded-lg border border-[#2D3A4A] text-[#2D3A4A] text-sm font-medium hover:bg-gray-50 disabled:opacity-60">Save Draft</button>
         </div>
       </div>
 
-      <div className="bg-white border-b border-gray-100 px-8 py-6">
-        <Stepper step={step} />
-      </div>
+      <div className="bg-white border-b border-gray-100 px-8 py-6"><Stepper step={step} /></div>
 
       <div className="max-w-4xl mx-auto px-8 py-8">
-        {error && (
-          <div className="mb-4 p-3 bg-red-50 border border-red-200 rounded-lg text-sm text-red-600 flex items-center gap-2">
-            <AlertCircle size={14}/>{error}
-          </div>
-        )}
+        {error && <div className="mb-4 p-3 bg-red-50 border border-red-200 rounded-lg text-sm text-red-600 flex items-center gap-2"><AlertCircle size={14}/>{error}</div>}
         {step === 1 && <Step1 form={step1} setForm={setStep1} />}
         {step === 2 && <Step2 form={step2} setForm={setStep2} />}
         {step === 3 && <Step3 questions={questions} setQuestions={setQuestions} />}
 
         <div className="flex items-center justify-between mt-6">
-          {step > 1 ? (
-            <button onClick={() => setStep(s => s - 1)} className="px-6 py-2.5 rounded-lg border border-gray-200 text-sm font-medium text-gray-600 hover:bg-gray-50">Back</button>
-          ) : <div />}
+          {step > 1 ? <button onClick={() => setStep(s => s - 1)} className="px-6 py-2.5 rounded-lg border border-gray-200 text-sm font-medium text-gray-600 hover:bg-gray-50">Back</button> : <div />}
           {step < 3 ? (
             <button onClick={handleNext} className="px-6 py-2.5 rounded-lg bg-[#2D3A4A] text-white text-sm font-medium hover:bg-[#1e2a38]">
               {step === 1 ? "Next: Settings" : "Next: Questions"}
             </button>
           ) : (
-            <button onClick={() => handleSubmit("active")} disabled={saving}
-              className="px-6 py-2.5 rounded-lg bg-[#2D3A4A] text-white text-sm font-medium hover:bg-[#1e2a38] disabled:opacity-60">
+            <button onClick={() => handleSubmit("active")} disabled={saving} className="px-6 py-2.5 rounded-lg bg-[#2D3A4A] text-white text-sm font-medium hover:bg-[#1e2a38] disabled:opacity-60">
               {saving ? "Saving..." : "Save Changes"}
             </button>
           )}

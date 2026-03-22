@@ -15,6 +15,9 @@ export interface IAttempt extends Document {
     sectionType: string
     answer: string | string[]
     isMarkedForReview?: boolean
+    testResults?: any
+    totalPassed?: number
+    totalCases?: number
   }[]
   score?: number
   maxScore?: number
@@ -29,6 +32,8 @@ export interface IAttempt extends Document {
     }[]
     autoSubmitted?: boolean
   }
+  timeLeft?: number
+  lastSavedAt?: Date
 }
 
 const AttemptSchema = new Schema<IAttempt>(
@@ -47,6 +52,9 @@ const AttemptSchema = new Schema<IAttempt>(
         sectionType: String,
         answer: Schema.Types.Mixed,
         isMarkedForReview: { type: Boolean, default: false },
+        testResults: Schema.Types.Mixed,
+        totalPassed: Number,
+        totalCases: Number,
       },
     ],
     score: Number,
@@ -64,6 +72,8 @@ const AttemptSchema = new Schema<IAttempt>(
       ],
       autoSubmitted: { type: Boolean, default: false },
     },
+    timeLeft: Number,
+    lastSavedAt: { type: Date, default: Date.now },
   },
   { timestamps: true }
 )

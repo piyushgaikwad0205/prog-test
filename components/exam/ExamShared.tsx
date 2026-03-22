@@ -10,14 +10,16 @@ import "@tensorflow/tfjs"
 
 // ─── Logo ────────────────────────────────────────────────────────────────────
 
-export function ProcrentureLogo({ small }: { small?: boolean }) {
+export function ProcrentureLogo({ small, large }: { small?: boolean; large?: boolean }) {
+  const w = large ? 180 : (small ? 60 : 72)
+  const h = large ? 60 : (small ? 20 : 24)
   return (
     <Link href="/" className="flex items-center">
       <Image
         src="/logo.png"
         alt="Progrentures Solution"
-        width={small ? 60 : 72}
-        height={small ? 20 : 24}
+        width={w}
+        height={h}
         priority
         loading="eager"
         className="object-contain"

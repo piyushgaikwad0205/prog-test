@@ -20,6 +20,8 @@ interface UseProctoringOptions {
   enableFullscreen: boolean
   onAutoSubmit: () => void
   onWarning: (type: string, count: number) => void
+  initialWarnings?: number
+  isActive?: boolean
 }
 
 export function useProctoring({
@@ -30,9 +32,11 @@ export function useProctoring({
   enableFullscreen,
   onAutoSubmit,
   onWarning,
+  initialWarnings = 0,
+  isActive = true,
 }: UseProctoringOptions) {
   const [state, setState] = useState<ProctoringState>({
-    warnings: 0,
+    warnings: initialWarnings,
     events: [],
     autoSubmitted: false,
   })
@@ -76,7 +80,7 @@ export function useProctoring({
 
   // Tab switch / visibility change
   useEffect(() => {
-    if (!enableTabSwitch) return
+    if (!enableTabSwitch || !isActive) return
     const handleVisibility = () => {
       if (document.hidden) {
         logEvent("tab-switch", "Student switched to another tab or minimized browser")
@@ -88,7 +92,7 @@ export function useProctoring({
 
   // Fullscreen exit
   useEffect(() => {
-    if (!enableFullscreen) return
+    if (!enableFullscreen || !isActive) return
     const handleFullscreen = () => {
       if (!document.fullscreenElement) {
         logEvent("fullscreen-exit", "Student exited fullscreen mode")

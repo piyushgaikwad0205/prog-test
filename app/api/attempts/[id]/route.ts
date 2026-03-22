@@ -33,6 +33,8 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
     const update: Record<string, unknown> = {}
     if (body.answers !== undefined) update.answers = body.answers
     if (body.proctoring !== undefined) update.proctoring = body.proctoring
+    if (body.timeLeft !== undefined) update.timeLeft = body.timeLeft
+    update.lastSavedAt = new Date()
 
     const attempt = await Attempt.findByIdAndUpdate(id, { $set: update }, { returnDocument: "after" })
     if (!attempt) return NextResponse.json({ error: "Not found" }, { status: 404 })

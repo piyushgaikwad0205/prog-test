@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation"
 import Link from "next/link"
 import {
   Check, Upload, Plus, X, Trash2, Search, AlertCircle,
-  FileText, CheckSquare, List, Code2, AlignLeft
+  FileText, CheckSquare, List, Code2, AlignLeft, Info
 } from "lucide-react"
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -37,7 +37,10 @@ interface FillBlanksQuestion {
 interface CodingQuestion {
   id: string; type: "coding"
   questionText: string; difficulty: Difficulty; marks: number
-  codeTemplate: string; testCases: { input: string; expectedOutput: string }[]
+  codeTemplate: string
+  codeTemplates: Record<string, string>
+  driverCode: Record<string, string>
+  testCases: { input: string; expectedOutput: string; hidden?: boolean }[]
   constraints: string[]; languages: string[]
 }
 
@@ -441,27 +444,69 @@ function FillBlanksModal({ onSave, onClose, initial }: {
 
 // ─── Coding Modal ─────────────────────────────────────────────────────────────
 
+const DEFAULT_TEMPLATES: Record<string, string> = {
+  python: "class Solution:\n    def solve(self, input_val):\n        # Write your code here\n        pass\n",
+  javascript: "class Solution {\n    solve(inputVal) {\n        // Write your code here\n    }\n}\n",
+  java: "public class Solution {\n    public Object solve(Object inputVal) {\n        // Write your code here\n        return null;\n    }\n}",
+  cpp: "#include <iostream>\n#include <string>\n#include <vector>\n\nclass Solution {\npublic:\n    std::string solve(std::string input) {\n        // Write your code here\n        return \"\";\n    }\n};",
+  go: "package main\n\nimport \"fmt\"\n\ntype Solution struct{}\n\nfunc (s *Solution) Solve(input interface{}) interface{} {\n    // Write your code here\n    return nil\n}",
+  rust: "struct Solution;\n\nimpl Solution {\n    pub fn solve(input: String) -> String {\n        // Write your code here\n        String::new()\n    }\n}"
+}
+
+const DEFAULT_DRIVERS: Record<string, string> = {
+  python: "if __name__ == '__main__':\n    import sys, json\n    sol = Solution()\n    for line in sys.stdin:\n        if not line.strip(): continue\n        try:\n            data = json.loads(line)\n            result = sol.solve(*data) if isinstance(data, list) else sol.solve(data)\n            print(json.dumps(result))\n        except Exception as e: sys.stderr.write(str(e))",
+  javascript: "const readline = require('readline');\nconst rl = readline.createInterface({ input: process.stdin });\nconst sol = new Solution();\nrl.on('line', (line) => {\n    if (!line.trim()) return;\n    try {\n        const data = JSON.parse(line);\n        const result = Array.isArray(data) ? sol.solve(...data) : sol.solve(data);\n        console.log(JSON.stringify(result));\n    }\n    catch (e) { console.error(e); }\n});",
+  java: "import java.util.Scanner;\npublic class Main {\n    public static void main(String[] args) {\n        Scanner sc = new Scanner(System.in);\n        Solution sol = new Solution();\n        while (sc.hasNextLine()) {\n            String line = sc.nextLine();\n            if (line.trim().isEmpty()) continue;\n            System.out.println(sol.solve(line));\n        }\n    }\n}",
+  cpp: "#include <iostream>\n#include <string>\nint main() {\n    std::string line;\n    Solution sol;\n    while (std::getline(std::cin, line)) {\n        if (line.empty()) continue;\n        std::cout << sol.solve(line) << std::endl;\n    }\n    return 0;\n}",
+  go: "func main() {\n    var input string\n    sol := Solution{}\n    for {\n        _, err := fmt.Scanln(&input)\n        if err != nil { break }\n        fmt.Println(sol.Solve(input))\n    }\n}",
+  rust: "fn main() {\n    use std::io::{self, BufRead};\n    let stdin = io::stdin();\n    for line in stdin.lock().lines() {\n        let s = line.unwrap();\n        if s.trim().is_empty() { continue; }\n        println!(\"{}\", Solution::solve(s));\n    }\n}"
+}
+
 function CodingModal({ onSave, onClose, initial }: {
   onSave: (q: CodingQuestion) => void; onClose: () => void; initial?: CodingQuestion
 }) {
   const blank = (): CodingQuestion => ({
     id: Math.random().toString(36).slice(2), type: "coding",
     questionText: "", difficulty: "hard", marks: 15,
-    codeTemplate: "# Write your solution here\n\n",
+    codeTemplate: "",
+    codeTemplates: { ...DEFAULT_TEMPLATES },
+    driverCode: { ...DEFAULT_DRIVERS },
     testCases: [{ input: "", expectedOutput: "" }],
-    constraints: [], languages: ["Python", "Java", "C++"]
+    constraints: [], languages: ["Python", "JavaScript"]
   })
-  const [q, setQ] = useState<CodingQuestion>(initial ?? blank())
+
+  // Merge initial data with defaults for missing fields (new multi-lang support)
+  const [q, setQ] = useState<CodingQuestion>(() => {
+    const base = initial ?? blank()
+    // Ensure all enabled languages have a template/driver (fallback to defaults if missing)
+    const templates = { ...DEFAULT_TEMPLATES, ...(base.codeTemplates || {}) }
+    const drivers = { ...DEFAULT_DRIVERS, ...(base.driverCode || {}) }
+    return { ...base, codeTemplates: templates, driverCode: drivers }
+  })
+  const [activeLang, setActiveLang] = useState<string>(q.languages[0]?.toLowerCase() || "python")
   const [error, setError] = useState("")
 
   const save = () => {
     if (!q.questionText.trim()) return setError("Problem statement is required")
+    if (q.languages.length === 0) return setError("At least one language must be enabled")
     onSave(q); onClose()
   }
 
   return (
     <ModalShell title="Add Coding Question" icon={<div className="w-9 h-9 rounded-lg bg-red-50 flex items-center justify-center"><Code2 size={18} className="text-red-600"/></div>} onClose={onClose}>
-      <div className="space-y-4">
+      <div className="space-y-4 pb-4 overflow-y-auto max-h-[85vh] px-1">
+        {/* Step-by-Step Guide */}
+        <div className="bg-blue-50 border border-blue-100 rounded-xl p-3 text-[11px] text-blue-700 leading-relaxed">
+          <p className="font-bold mb-1 flex items-center gap-1"><Info size={12}/> How to create a LeetCode-style problem:</p>
+          <ol className="list-decimal list-inside space-y-0.5 ml-1">
+            <li>Write the <b>Problem Statement</b> and set <b>Marks</b>.</li>
+            <li>Enable the <b>Languages</b> you want to support.</li>
+            <li>Under each language tab, the <b>Initial Template</b> is what the student sees (e.g. a class method).</li>
+            <li>The <b>Driver Code</b> (hidden) is what executes the student's code and reads test cases via <code>stdin</code>.</li>
+            <li>Add <b>Test Cases</b> with the specific inputs your Driver expects.</li>
+          </ol>
+        </div>
+
         <div>
           <label className={labelCls}>Problem Statement *</label>
           <textarea value={q.questionText} onChange={e => setQ({...q, questionText: e.target.value})}
@@ -482,47 +527,122 @@ function CodingModal({ onSave, onClose, initial }: {
             <input type="number" value={q.marks} onChange={e => setQ({...q, marks: +e.target.value})} min={1} className={inputCls} />
           </div>
         </div>
+
         <div>
-          <label className={labelCls}>Languages</label>
-          <div className="flex gap-2 flex-wrap">
-            {["Python","Java","C++","JavaScript","Go","Rust"].map(lang => (
-              <button key={lang} type="button" onClick={() => setQ(prev => ({
-                ...prev,
-                languages: prev.languages.includes(lang) ? prev.languages.filter(l => l !== lang) : [...prev.languages, lang]
-              }))} className={`px-3 py-1 rounded-full text-xs font-medium border transition-colors
-                ${q.languages.includes(lang) ? "bg-[#2D3A4A] text-white border-[#2D3A4A]" : "border-gray-200 text-gray-500 hover:border-gray-300"}`}>
-                {lang}
-              </button>
-            ))}
+          <label className={labelCls}>Enabled Languages</label>
+          <div className="flex gap-2 flex-wrap mb-4">
+            {["Python","Java","C++","JavaScript","Go","Rust"].map(lang => {
+              const val = lang.toLowerCase()
+              const active = q.languages.includes(lang)
+              return (
+                <button key={lang} type="button" onClick={() => setQ(prev => {
+                  const langs = active ? prev.languages.filter(l => l !== lang) : [...prev.languages, lang]
+                  return { ...prev, languages: langs }
+                })} className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-all
+                  ${active ? "bg-[#2D3A4A] text-white border-[#2D3A4A] shadow-md" : "bg-white border-gray-100 text-gray-500 hover:border-gray-300"}`}>
+                  {lang}
+                </button>
+              )
+            })}
           </div>
+
+          {q.languages.length > 0 && (
+            <div className="border border-gray-100 rounded-2xl overflow-hidden bg-gray-50/30">
+              <div className="flex bg-gray-100/50 p-1">
+                {q.languages.map(lang => (
+                  <button
+                    key={lang}
+                    type="button"
+                    onClick={() => setActiveLang(lang.toLowerCase())}
+                    className={`flex-1 py-1.5 text-[10px] font-black uppercase tracking-wider rounded-lg transition-all ${
+                      activeLang === lang.toLowerCase() ? "bg-white text-[#2D3A4A] shadow-sm" : "text-gray-400 hover:text-gray-600"
+                    }`}
+                  >
+                    {lang}
+                  </button>
+                ))}
+              </div>
+              <div className="p-4 space-y-4">
+                <div>
+                  <div className="flex items-center justify-between mb-1.5">
+                    <label className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Initial Template</label>
+                    <span className="text-[9px] text-[#10B981] font-bold">VISIBLE TO STUDENT</span>
+                  </div>
+                  <textarea
+                    value={q.codeTemplates[activeLang] || ""}
+                    onChange={e => setQ({
+                      ...q,
+                      codeTemplates: { ...q.codeTemplates, [activeLang]: e.target.value }
+                    })}
+                    rows={6}
+                    className="w-full p-3 bg-[#1e2a38] text-white font-mono text-xs rounded-xl focus:outline-none focus:ring-1 focus:ring-blue-500/50"
+                    placeholder={`Enter boilerplate code for ${activeLang}...`}
+                  />
+                </div>
+                <div>
+                  <div className="flex items-center justify-between mb-1.5">
+                    <label className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Driver Code</label>
+                    <span className="text-[9px] text-red-400 font-bold">HIDDEN INTERNAL RUNNER</span>
+                  </div>
+                  <textarea
+                    value={q.driverCode[activeLang] || ""}
+                    onChange={e => setQ({
+                       ...q,
+                       driverCode: { ...q.driverCode, [activeLang]: e.target.value }
+                    })}
+                    rows={4}
+                    className="w-full p-3 bg-gray-100 text-[#2D3A4A] font-mono text-xs rounded-xl border border-gray-200 focus:outline-none"
+                    placeholder={`Enter driver code to run test cases in ${activeLang}...`}
+                  />
+                  <p className="text-[9px] text-gray-400 mt-1.5">Use <code>stdin</code> to read inputs from test cases and print output for validation.</p>
+                </div>
+              </div>
+            </div>
+          )}
         </div>
-        <div>
-          <label className={labelCls}>Code Template</label>
-          <textarea value={q.codeTemplate} onChange={e => setQ({...q, codeTemplate: e.target.value})}
-            rows={4} className={inputCls + " resize-none font-mono text-xs"} />
-        </div>
+
         <div>
           <div className="flex items-center justify-between mb-2">
             <label className={labelCls + " mb-0"}>Test Cases</label>
-            <button type="button" onClick={() => setQ({...q, testCases: [...q.testCases, {input:"", expectedOutput:""}]})}
-              className="text-xs text-[#10B981] hover:underline flex items-center gap-1"><Plus size={12}/>Add</button>
+            <button type="button" onClick={() => setQ({...q, testCases: [...q.testCases, {input:"", expectedOutput:"", hidden: false}]})}
+              className="text-xs text-[#10B981] hover:underline flex items-center gap-1 font-bold"><Plus size={12}/>ADD TEST CASE</button>
           </div>
-          <div className="space-y-2">
+          <div className="space-y-3">
             {q.testCases.map((tc, i) => (
-              <div key={i} className="grid grid-cols-2 gap-2">
-                <input value={tc.input} onChange={e => {
-                  const tc2 = [...q.testCases]; tc2[i] = {...tc2[i], input: e.target.value}; setQ({...q, testCases: tc2})
-                }} placeholder={`Input ${i+1}`} className={inputCls + " text-xs font-mono"} />
-                <input value={tc.expectedOutput} onChange={e => {
-                  const tc2 = [...q.testCases]; tc2[i] = {...tc2[i], expectedOutput: e.target.value}; setQ({...q, testCases: tc2})
-                }} placeholder={`Expected output ${i+1}`} className={inputCls + " text-xs font-mono"} />
+              <div key={i} className="flex gap-2 items-start bg-gray-50/50 p-3 rounded-xl border border-gray-100">
+                <div className="flex-1 space-y-2">
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <label className="text-[9px] font-black text-gray-400 uppercase mb-1 block">Input</label>
+                      <textarea value={tc.input} onChange={e => {
+                        const tc2 = [...q.testCases]; tc2[i] = {...tc2[i], input: e.target.value}; setQ({...q, testCases: tc2})
+                      }} placeholder="e.g. [1, 2, 3]" className={inputCls + " text-xs font-mono h-16 resize-none"} />
+                    </div>
+                    <div>
+                      <label className="text-[9px] font-black text-gray-400 uppercase mb-1 block">Expected Output</label>
+                      <textarea value={tc.expectedOutput} onChange={e => {
+                        const tc2 = [...q.testCases]; tc2[i] = {...tc2[i], expectedOutput: e.target.value}; setQ({...q, testCases: tc2})
+                      }} placeholder="e.g. 6" className={inputCls + " text-xs font-mono h-16 resize-none"} />
+                    </div>
+                  </div>
+                  <label className="flex items-center gap-2 cursor-pointer">
+                    <input type="checkbox" checked={!!tc.hidden} onChange={e => {
+                      const tc2 = [...q.testCases]; tc2[i] = {...tc2[i], hidden: e.target.checked}; setQ({...q, testCases: tc2})
+                    }} className="rounded border-gray-300 text-[#10B981] focus:ring-[#10B981]" />
+                    <span className="text-[10px] font-bold text-gray-500 uppercase">Hidden Test Case</span>
+                  </label>
+                </div>
+                <button type="button" onClick={() => setQ({...q, testCases: q.testCases.filter((_, idx) => idx !== i)})}
+                  className="p-1.5 text-red-300 hover:text-red-500 hover:bg-red-50 rounded-lg transition-colors mt-4">
+                  <Trash2 size={16}/>
+                </button>
               </div>
             ))}
           </div>
         </div>
-        {error && <p className="text-sm text-red-500 flex items-center gap-1"><AlertCircle size={14}/>{error}</p>}
+        {error && <p className="text-sm text-red-500 flex items-center gap-1 font-medium bg-red-50 p-2 rounded-lg"><AlertCircle size={14}/>{error}</p>}
       </div>
-      <ModalFooter note="Test cases are used for automated grading" onCancel={onClose} onSave={save} />
+      <ModalFooter note={<span className="font-medium text-gray-500">Enable multiple languages for student choice</span>} onCancel={onClose} onSave={save} />
     </ModalShell>
   )
 }
@@ -855,7 +975,8 @@ export default function CreateExamPage() {
   const [error, setError] = useState("")
 
   const [step1, setStep1] = useState<Step1Form>({
-    title: "", duration: "", passMarks: "", totalMarks: "", instructions: "", questionsPerMin: ""
+    title: "", duration: "60",
+    passMarks: "40", totalMarks: "100", instructions: "", questionsPerMin: ""
   })
   const [step2, setStep2] = useState<Step2Form>({
     startDate: "", startTime: "", endDate: "", endTime: "",

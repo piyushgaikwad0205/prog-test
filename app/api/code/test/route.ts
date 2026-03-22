@@ -57,6 +57,10 @@ function normalizeOutput(s: string): string {
   return s.trim().replace(/\r\n/g, "\n").replace(/\r/g, "\n")
 }
 
+function normalizeLenient(s: string): string {
+  return s.replace(/\s+/g, "");
+}
+
 export async function POST(req: Request) {
   try {
     const {
@@ -118,9 +122,18 @@ export async function POST(req: Request) {
           const stdout = decode(data.stdout as string)
           const stderr = decode(data.stderr as string)
           const compileOutput = decode(data.compile_output as string)
+          const statusId = (data.status as { id?: number })?.id || 0
           const statusName = (data.status as { description?: string })?.description || "Unknown"
-          const passed = !compileOutput && !stderr &&
-            normalizeOutput(stdout) === normalizeOutput(tc.expectedOutput)
+          
+          // A case passes if there's no compilation error AND the output matches.
+          // We provide a lenient fallback that ignores all whitespace variations 
+          // (e.g. [1, 2] vs [1,2]).
+          const s1 = normalizeOutput(stdout)
+          const s2 = normalizeOutput(tc.expectedOutput)
+          const passed = !compileOutput && (s1 === s2 || normalizeLenient(s1) === normalizeLenient(s2))
+
+          // If Judge0 says "Accepted" but our internal check says "failed", it's a Wrong Answer.
+          const finalStatus = (statusId === 3 && !passed) ? "Wrong Answer" : statusName
 
           return {
             caseIndex: i,
@@ -130,7 +143,7 @@ export async function POST(req: Request) {
             stderr: tc.hidden ? null : (stderr || compileOutput || null),
             passed,
             hidden: !!tc.hidden,
-            status: statusName,
+            status: finalStatus,
             time: data.time ?? null,
             memory: data.memory ?? null,
           }

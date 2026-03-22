@@ -63,6 +63,7 @@ export default function ResultPage({ params }: { params: Promise<{ id: string }>
   const [result, setResult] = useState<AttemptResult | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState("")
+  const [showResults, setShowResults] = useState(true)
 
   useEffect(() => {
     if (!attemptId) { router.push(`/exam/${id}`); return }
@@ -71,6 +72,7 @@ export default function ResultPage({ params }: { params: Promise<{ id: string }>
       .then((d) => {
         if (d.error) { setError(d.error); setLoading(false); return }
         setResult(d.attempt)
+        setShowResults(d.showResults ?? true)
         setLoading(false)
       })
       .catch(() => { setError("Failed to load results"); setLoading(false) })
@@ -116,6 +118,13 @@ export default function ResultPage({ params }: { params: Promise<{ id: string }>
         <ProcrentureLogo />
         <div className="flex items-center gap-3">
           <Link
+            href={`/exam/${id}/result/analytics?attemptId=${attemptId}`}
+            className="px-4 py-2 border border-[#2D3A4A] text-[#2D3A4A] text-sm font-semibold rounded-lg hover:bg-gray-50 flex items-center gap-2"
+          >
+            <BarChart2 size={14} />
+            View Analytics
+          </Link>
+          <Link
             href={`/exam/${id}`}
             className="px-4 py-2 bg-[#2D3A4A] text-white text-sm font-semibold rounded-lg hover:bg-[#1a2535] flex items-center gap-2"
           >
@@ -127,57 +136,63 @@ export default function ResultPage({ params }: { params: Promise<{ id: string }>
 
       <main className="max-w-4xl mx-auto px-6 py-10">
         {/* Result Hero */}
-        <div className={`rounded-3xl p-8 mb-8 flex flex-col sm:flex-row items-center gap-8 ${passed ? "bg-[#f0fdf9] border border-[#10B981]/30" : "bg-red-50 border border-red-200"}`}>
+        <div className={`rounded-3xl p-8 mb-8 flex flex-col sm:flex-row items-center gap-8 ${!showResults ? "bg-blue-50 border border-blue-200" : passed ? "bg-[#f0fdf9] border border-[#10B981]/30" : "bg-red-50 border border-red-200"}`}>
           {/* Score Ring */}
           <div className="relative w-36 h-36 shrink-0">
             <svg width="144" height="144" viewBox="0 0 144 144" className="-rotate-90">
-              <circle cx="72" cy="72" r={radius} fill="none" stroke={passed ? "#d1fae5" : "#fecaca"} strokeWidth="10" />
+              <circle cx="72" cy="72" r={radius} fill="none" stroke={!showResults ? "#dbeafe" : passed ? "#d1fae5" : "#fecaca"} strokeWidth="10" />
               <circle
                 cx="72" cy="72" r={radius} fill="none"
-                stroke={passed ? "#10B981" : "#ef4444"}
+                stroke={!showResults ? "#3b82f6" : passed ? "#10B981" : "#ef4444"}
                 strokeWidth="10"
                 strokeDasharray={circumference}
-                strokeDashoffset={dashOffset}
+                strokeDashoffset={!showResults ? 0 : dashOffset}
                 strokeLinecap="round"
                 className="transition-all duration-1000"
               />
             </svg>
             <div className="absolute inset-0 flex flex-col items-center justify-center">
-              <span className={`text-3xl font-extrabold leading-none ${passed ? "text-[#10B981]" : "text-red-500"}`}>{percentage}%</span>
-              <span className={`text-xs font-semibold mt-0.5 ${passed ? "text-[#10B981]" : "text-red-500"}`}>Score</span>
+              <span className={`text-3xl font-extrabold leading-none ${!showResults ? "text-blue-500" : passed ? "text-[#10B981]" : "text-red-500"}`}>
+                {!showResults ? "✓" : `${percentage}%`}
+              </span>
+              <span className={`text-xs font-semibold mt-0.5 ${!showResults ? "text-blue-500" : passed ? "text-[#10B981]" : "text-red-500"}`}>
+                {!showResults ? "Submitted" : "Score"}
+              </span>
             </div>
           </div>
 
           <div className="flex-1 text-center sm:text-left">
-            <div className={`inline-flex items-center gap-2 px-4 py-2 rounded-full text-sm font-bold mb-3 ${passed ? "bg-[#10B981] text-white" : "bg-red-500 text-white"}`}>
-              {passed ? <CheckCircle2 size={16} /> : <XCircle size={16} />}
-              {passed ? "Congratulations - You Passed!" : "You Did Not Pass"}
+            <div className={`inline-flex items-center gap-2 px-4 py-2 rounded-full text-sm font-bold mb-3 ${!showResults ? "bg-blue-500 text-white" : passed ? "bg-[#10B981] text-white" : "bg-red-500 text-white"}`}>
+              {!showResults ? <CheckCircle2 size={16} /> : passed ? <CheckCircle2 size={16} /> : <XCircle size={16} />}
+              {!showResults ? "Exam Successfully Submitted" : passed ? "Congratulations - You Passed!" : "You Did Not Pass"}
             </div>
-            <h1 className="text-2xl font-extrabold text-[#1a2535] mb-1 text-balance">{exam?.title ?? "Exam"}</h1>
-            <p className="text-gray-600 text-sm font-medium mb-2">
-              {result.studentName && (
-                <span className="font-semibold text-[#1a2535]">{result.studentName}</span>
-              )}
-              {result.studentName && result.rollNumber && <span className="mx-2">•</span>}
-              {result.rollNumber && (
-                <span className="font-semibold text-[#1a2535]">Roll: {result.rollNumber}</span>
-              )}
-            </p>
-            <p className="text-gray-500 text-sm">Submitted {submittedAt}</p>
-            <div className="flex items-center gap-3 mt-4 flex-wrap justify-center sm:justify-start">
-              <span className="text-sm font-semibold text-gray-700">
-                Score: <span className={`font-extrabold ${passed ? "text-[#10B981]" : "text-red-500"}`}>{result.score}/{result.maxScore}</span>
-              </span>
-              <span className="text-gray-300">|</span>
-              <span className="text-sm font-semibold text-gray-700">Pass Mark: <span className="font-bold">{exam?.passMarks ?? "N/A"}</span></span>
-            </div>
+            <p className="text-[#1a2535] font-semibold text-lg">{exam?.title ?? "Exam"}</p>
+            <p className="text-gray-500 text-sm mb-4">Submitted {submittedAt}</p>
+            {!showResults ? (
+               <div className="bg-blue-100/50 border border-blue-200 rounded-xl p-4 text-sm text-blue-800 font-medium">
+                  <p>Your responses have been successfully recorded. Some questions in this exam may require manual evaluation by your instructor. You will be notified once your final score is released.</p>
+               </div>
+            ) : (
+              <div className="flex items-center gap-3 mt-4 flex-wrap justify-center sm:justify-start">
+                <span className="text-sm font-semibold text-gray-700">
+                  Score: <span className={`font-extrabold ${passed ? "text-[#10B981]" : "text-red-500"}`}>{result.score}/{result.maxScore}</span>
+                </span>
+                <span className="text-gray-300">|</span>
+                <span className="text-sm font-semibold text-gray-700">Pass Mark: <span className="font-bold">{exam?.passMarks ?? "N/A"}</span></span>
+              </div>
+            )}
           </div>
         </div>
 
         {/* Stats Grid */}
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 mb-8">
-          <StatCard icon={Award} label="Your Score" value={`${result.score}/${result.maxScore}`} color={`border-gray-200 ${passed ? "bg-green-50 text-[#10B981]" : "bg-red-50 text-red-500"}`} />
-          <StatCard icon={TrendingUp} label="Percentage" value={`${percentage}%`} color="border-gray-200 bg-blue-50 text-blue-600" />
+          <StatCard 
+            icon={Award} 
+            label={showResults ? "Your Score" : "Status"} 
+            value={showResults ? `${result.score}/${result.maxScore}` : "Submitted"} 
+            color={`border-gray-200 ${!showResults ? "bg-blue-50 text-blue-600" : passed ? "bg-green-50 text-[#10B981]" : "bg-red-50 text-red-500"}`} 
+          />
+          <StatCard icon={TrendingUp} label="Percentage" value={showResults ? `${percentage}%` : "---"} color="border-gray-200 bg-blue-50 text-blue-600" />
           <StatCard icon={Clock} label="Time Spent" value={timeSpentDisplay} color="border-gray-200 bg-purple-50 text-purple-600" />
           <StatCard icon={FileText} label="Attempted" value={`${totalAttempted}`} color="border-gray-200 bg-amber-50 text-amber-600" />
         </div>
@@ -187,7 +202,7 @@ export default function ResultPage({ params }: { params: Promise<{ id: string }>
           <div className="bg-white border border-gray-200 rounded-2xl p-6 mb-8">
             <h2 className="text-lg font-bold text-[#1a2535] mb-5 flex items-center gap-2">
               <BarChart2 size={18} className="text-gray-400" />
-              Section-wise Performance
+              {showResults ? "Section-wise Performance" : "Section-wise Summary"}
             </h2>
             <div className="space-y-4">
               {result.sectionResults.map((sec) => {
@@ -200,19 +215,27 @@ export default function ResultPage({ params }: { params: Promise<{ id: string }>
                         <span className="ml-2 text-xs text-gray-400 capitalize">({sec.type})</span>
                       </div>
                       <div className="text-right">
-                        <span className="text-sm font-bold text-[#1a2535]">{sec.score}/{sec.maxScore}</span>
-                        <span className="ml-2 text-xs text-gray-400">{secPct}%</span>
+                        {showResults ? (
+                          <>
+                            <span className="text-sm font-bold text-[#1a2535]">{sec.score}/{sec.maxScore}</span>
+                            <span className="ml-2 text-xs text-gray-400">{secPct}%</span>
+                          </>
+                        ) : (
+                          <span className="text-xs font-semibold text-blue-600 bg-blue-50 px-2 py-0.5 rounded">Attempted</span>
+                        )}
                       </div>
                     </div>
-                    <div className="w-full bg-gray-100 rounded-full h-2.5">
-                      <div
-                        className={`h-2.5 rounded-full transition-all duration-700 ${secPct >= 70 ? "bg-[#10B981]" : secPct >= 40 ? "bg-[#F59E0B]" : "bg-red-500"}`}
-                        style={{ width: `${secPct}%` }}
-                      />
-                    </div>
+                    {showResults && (
+                      <div className="w-full bg-gray-100 rounded-full h-2.5">
+                        <div
+                          className={`h-2.5 rounded-full transition-all duration-700 ${secPct >= 70 ? "bg-[#10B981]" : secPct >= 40 ? "bg-[#F59E0B]" : "bg-red-500"}`}
+                          style={{ width: `${secPct}%` }}
+                        />
+                      </div>
+                    )}
                     <div className="flex justify-between mt-1 text-[10px] text-gray-400">
                       <span>Attempted: {sec.attempted}/{sec.total}</span>
-                      <span>Correct/Marked: {sec.correctOrMarked}</span>
+                      {showResults && <span>Correct/Marked: {sec.correctOrMarked}</span>}
                     </div>
                   </div>
                 )
@@ -222,7 +245,7 @@ export default function ResultPage({ params }: { params: Promise<{ id: string }>
         )}
 
         {/* Answer Review Summary */}
-        {result.answers && result.answers.length > 0 && (
+        {showResults && result.answers && result.answers.length > 0 && (
           <div className="bg-white border border-gray-200 rounded-2xl p-6 mb-8">
             <h2 className="text-lg font-bold text-[#1a2535] mb-4 flex items-center gap-2">
               <BookOpen size={18} className="text-gray-400" />

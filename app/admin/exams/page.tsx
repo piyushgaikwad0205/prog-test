@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react"
 import Link from "next/link"
-import { Eye, Pencil, Trash2, Link2, BarChart2, Plus } from "lucide-react"
+import { Eye, EyeOff, Pencil, Trash2, Link2, BarChart2, Plus } from "lucide-react"
 
 interface Exam {
   _id: string
@@ -27,6 +27,22 @@ export default function ExamsListPage() {
       .then((r) => r.json())
       .then((d) => { setExams(d.exams || []); setLoading(false) })
   }, [])
+
+  const handleToggleStatus = async (id: string, currentStatus: string) => {
+    const newStatus = currentStatus === "active" ? "draft" : "active"
+    setExams((prev) => prev.map((e) => e._id === id ? { ...e, status: newStatus } : e))
+    try {
+      await fetch(`/api/exams/${id}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status: newStatus }),
+      })
+    } catch (error) {
+      console.error("Failed to toggle status:", error)
+      // Revert on error
+      setExams((prev) => prev.map((e) => e._id === id ? { ...e, status: currentStatus } : e))
+    }
+  }
 
   const handleDelete = async (id: string) => {
     if (!confirm("Delete this exam?")) return
@@ -115,7 +131,13 @@ export default function ExamsListPage() {
                   </td>
                   <td className="px-5 py-4">
                     <div className="flex items-center gap-2">
-                      <Link href={`/exam/${exam._id}`} target="_blank"><Eye size={15} className="text-gray-400 hover:text-blue-500" /></Link>
+                      <button onClick={() => handleToggleStatus(exam._id, exam.status)} title={exam.status === "active" ? "Unpublish" : "Publish"}>
+                        {exam.status === "active" ? (
+                          <Eye size={15} className="text-blue-500 hover:text-blue-700" />
+                        ) : (
+                          <EyeOff size={15} className="text-gray-400 hover:text-gray-600" />
+                        )}
+                      </button>
                       <Link href={`/admin/exams/${exam._id}/edit`}><Pencil size={15} className="text-gray-400 hover:text-[#10B981]" /></Link>
                       <button onClick={() => handleDelete(exam._id)}><Trash2 size={15} className="text-gray-400 hover:text-red-500" /></button>
                       <button onClick={() => handleCopy(exam._id)} title={copied === exam._id ? "Copied!" : "Copy link"}>

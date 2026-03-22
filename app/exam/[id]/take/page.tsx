@@ -2,8 +2,8 @@
 
 import { useState, useEffect, useCallback, use } from "react"
 import { useRouter, useSearchParams } from "next/navigation"
-import { ExamHeader, ProctoringCamera, QuestionStatus, statusColorMap } from "@/components/exam/ExamShared"
-import { Code } from "lucide-react"
+import { ExamHeader, ProctoringCamera, QuestionStatus, statusColorMap, ProcrentureLogo } from "@/components/exam/ExamShared"
+import { Code, Shield, AlertCircle, FileText } from "lucide-react"
 import { ProctoringWarning } from "@/components/exam/ProctoringWarning"
 import { useProctoring } from "@/hooks/use-proctoring"
 
@@ -26,7 +26,9 @@ interface Question {
   timeLimit?: number
   memoryLimit?: number
   scoringMode?: "all" | "partial"
+  codeTemplates?: Record<string, string>
   driverCode?: Record<string, string>
+  languages?: string[]
 }
 
 interface Section {
@@ -82,6 +84,8 @@ export default function ExamTakePage({ params }: { params: Promise<{ id: string 
   // Toasts for micro-notifications
   const [toasts, setToasts] = useState<Toast[]>([])
   const [stateRestored, setStateRestored] = useState(false)
+  const [serverStateLoaded, setServerStateLoaded] = useState(false)
+  const [initialWarnings, setInitialWarnings] = useState(0)
   // Coding runner state
   const [codeLanguage, setCodeLanguage] = useState<Record<string, string>>({})
   // LeetCode-style test case results
@@ -90,6 +94,8 @@ export default function ExamTakePage({ params }: { params: Promise<{ id: string 
   const [activeTestCase, setActiveTestCase] = useState<Record<string, number>>({})
   const [codeSubmitted, setCodeSubmitted] = useState<Record<string, boolean>>({})
   const [testCaseRunning, setTestCaseRunning] = useState<Record<string, boolean>>({})
+  const [isStarted, setIsStarted] = useState(false)
+  const [showSubmitConfirm, setShowSubmitConfirm] = useState(false)
 
   const addToast = useCallback((message: string, type: Toast["type"] = "warn") => {
     const id = ++_toastId
@@ -118,24 +124,54 @@ export default function ExamTakePage({ params }: { params: Promise<{ id: string 
     }
   }, [attemptId, id, currentSection, currentQ, answers, blankInputs, timeLeft, codeLanguage])
 
-  // Restore exam state from localStorage
-  const restoreExamState = useCallback(() => {
+  // Restore exam state from localStorage + Server merging
+  const restoreExamState = useCallback((serverAttempt?: any) => {
     try {
       const saved = localStorage.getItem(`exam-state-${id}`)
+      let localState = null
       if (saved) {
-        const examState = JSON.parse(saved)
-        if (examState.attemptId === attemptId) {
-          setCurrentSection(examState.currentSection)
-          setCurrentQ(examState.currentQ)
-          setAnswers(examState.answers)
-          setBlankInputs(examState.blankInputs)
-          setTimeLeft(examState.timeLeft)
-          setCodeLanguage(examState.codeLanguage)
-          setStateRestored(true)
-          addToast("Your previous progress has been restored", "info")
-          return true
-        }
+        localState = JSON.parse(saved)
+        if (localState.attemptId !== attemptId) localState = null
       }
+
+      // 1. Restore Answers
+      const serverAnswers = serverAttempt?.answers || []
+      const localAnswers = localState?.answers || []
+      // Merge answers: local usually more recent, but server is the backup
+      const mergedAnswers = [...serverAnswers]
+      localAnswers.forEach((la: Answer) => {
+        const idx = mergedAnswers.findIndex(sa => sa.questionId === la.questionId)
+        if (idx >= 0) mergedAnswers[idx] = la
+        else mergedAnswers.push(la)
+      })
+      setAnswers(mergedAnswers)
+      
+      // 2. Restore Timer (Prioritize server-side timeLeft if it exists, else local, else full duration)
+      if (serverAttempt?.timeLeft !== undefined) {
+          setTimeLeft(serverAttempt.timeLeft)
+      } else if (localState?.timeLeft !== undefined) {
+          setTimeLeft(localState.timeLeft)
+      }
+      
+      // 3. Restore Warnings
+      if (serverAttempt?.proctoring?.warnings !== undefined) {
+          setInitialWarnings(serverAttempt.proctoring.warnings)
+      }
+
+      // 4. Other UI states
+      if (localState) {
+          setCurrentSection(localState.currentSection || 0)
+          setCurrentQ(localState.currentQ || 0)
+          setBlankInputs(localState.blankInputs || {})
+          setCodeLanguage(localState.codeLanguage || {})
+      }
+      
+      setStateRestored(true)
+      setServerStateLoaded(true)
+      if (localState || serverAnswers.length > 0) {
+        addToast("Your previous progress has been restored", "info")
+      }
+      return true
     } catch (e) {
       console.error("Failed to restore exam state:", e)
     }
@@ -168,7 +204,10 @@ export default function ExamTakePage({ params }: { params: Promise<{ id: string 
       fetch(`/api/attempts/${attemptId}`).then((r) => r.json()),
     ])
       .then(([examRes, attemptRes]) => {
-        if (!examRes.exam) { router.push(`/exam/${id}`); return }
+        if (!examRes.exam || examRes.exam.status !== "active") { 
+          router.push(`/exam/${id}`)
+          return 
+        }
         const examData: ExamData = examRes.exam
         // Optionally randomize questions per section
         if (examData.settings?.randomize) {
@@ -190,8 +229,8 @@ export default function ExamTakePage({ params }: { params: Promise<{ id: string 
               "N/A"
           )
         }
-        // Try to restore state after exam is loaded
-        setTimeout(() => restoreExamState(), 100)
+        // Restore state IMMEDIATELY with attempt data
+        restoreExamState(attempt)
         setLoading(false)
       })
       .catch(() => router.push(`/exam/${id}`))
@@ -240,18 +279,25 @@ export default function ExamTakePage({ params }: { params: Promise<{ id: string 
     enableFullscreen: exam?.proctoring?.fullscreenExit ?? true,
     onAutoSubmit: handleAutoSubmit,
     onWarning: handleWarning,
+    initialWarnings: initialWarnings,
+    isActive: isStarted,
   })
 
   useEffect(() => {
-    if (exam?.proctoring?.fullscreenExit) requestFullscreen()
-  }, [exam, requestFullscreen])
+    if (isStarted && exam?.proctoring?.fullscreenExit) requestFullscreen()
+  }, [isStarted, exam, requestFullscreen])
 
   // Countdown timer
   useEffect(() => {
-    if (!exam || timeLeft <= 0) return
+    if (!exam || timeLeft <= 0 || !isStarted) return
     const t = setInterval(() => {
       setTimeLeft((p) => {
-        if (p <= 1) { clearInterval(t); handleAutoSubmit(); return 0 }
+        if (p <= 1) { 
+          clearInterval(t); 
+          addToast("Time is up! Please submit your exam now.", "danger");
+          setShowSubmitConfirm(true);
+          return 0;
+        }
         return p - 1
       })
     }, 1000)
@@ -267,19 +313,18 @@ export default function ExamTakePage({ params }: { params: Promise<{ id: string 
     return () => clearInterval(t)
   }, [attemptId, stateRestored, saveExamState])
 
-  // Auto-save every 30s
   useEffect(() => {
-    if (!attemptId || answers.length === 0 || !stateRestored) return
+    if (!attemptId || !stateRestored || !serverStateLoaded) return
     const t = setInterval(() => {
       fetch(`/api/attempts/${attemptId}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ answers }),
+        body: JSON.stringify({ answers, timeLeft }),
       })
       saveExamState()
     }, 30000)
     return () => clearInterval(t)
-  }, [attemptId, answers, stateRestored, saveExamState])
+  }, [attemptId, answers, timeLeft, stateRestored, serverStateLoaded, saveExamState])
 
   // Clipboard / copy detection
   useEffect(() => {
@@ -312,21 +357,25 @@ export default function ExamTakePage({ params }: { params: Promise<{ id: string 
   const isReview = (qId: string) => getAnswer(qId)?.isMarkedForReview ?? false
 
   const setAnswer = async (qId: string, value: string | string[], sectionType: string, saveToDb: boolean = false) => {
+    let updatedAnswers: Answer[] = []
     setAnswers((prev) => {
       const idx = prev.findIndex((a) => a.questionId === qId)
       const entry: Answer = { questionId: qId, sectionType, answer: value, isMarkedForReview: isReview(qId) }
-      if (idx >= 0) { const n = [...prev]; n[idx] = entry; return n }
-      return [...prev, entry]
+      if (idx >= 0) { 
+          updatedAnswers = [...prev]; 
+          updatedAnswers[idx] = entry; 
+      } else {
+          updatedAnswers = [...prev, entry];
+      }
+      return updatedAnswers
     })
+
     if (saveToDb && attemptId) {
       try {
         await fetch(`/api/attempts/${attemptId}`, {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ answers: [
-            ...answers.filter(a => a.questionId !== qId),
-            { questionId: qId, sectionType, answer: value, isMarkedForReview: isReview(qId) }
-          ] }),
+          body: JSON.stringify({ answers: updatedAnswers }),
         })
       } catch (e) {
         addToast("Failed to save answer to server", "danger")
@@ -375,10 +424,14 @@ export default function ExamTakePage({ params }: { params: Promise<{ id: string 
     }
   }
 
-  const handleSubmitExam = async () => {
-    if (!confirm("Are you sure you want to submit the exam? This action cannot be undone.")) return
+  const handleSubmitExam = () => {
+    setShowSubmitConfirm(true)
+  }
+
+  const confirmSubmit = async () => {
     if (!attemptId) return
     setSubmitting(true)
+    setShowSubmitConfirm(false)
     const res = await fetch(`/api/attempts/${attemptId}`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -458,11 +511,71 @@ export default function ExamTakePage({ params }: { params: Promise<{ id: string 
     }
   }
 
-  // ── Loading / Error ─────────────────────────────────────────────
+  // ── Loading / Error / Instructions ──────────────────────────────────────────
   if (loading || !exam) {
     return (
-      <div className="flex h-screen items-center justify-center bg-gray-50">
-        <div className="w-10 h-10 border-4 border-[#2D3A4A] border-t-transparent rounded-full animate-spin" />
+      <div className="min-h-screen bg-gray-50 flex items-center justify-center">
+        <div className="text-center">
+          <div className="w-10 h-10 border-4 border-[#2D3A4A] border-t-transparent rounded-full animate-spin mx-auto mb-3" />
+          <p className="text-gray-500 text-sm">Loading exam...</p>
+        </div>
+      </div>
+    )
+  }
+
+  if (!isStarted) {
+    const rules = exam.instructions?.length ? exam.instructions : [
+      "This is a proctored examination. Your activity is being monitored.",
+      `Maximum of ${exam.proctoring.maxWarnings} warnings are allowed before auto-submission.`,
+      "Do not switch tabs or minimize the browser window.",
+      "Ensure you are in a well-lit room and your face is clearly visible.",
+      "The exam will automatically submit when the timer reaches zero."
+    ];
+
+    return (
+      <div className="min-h-screen bg-[#f8f9fc] flex items-center justify-center p-6">
+        <div className="bg-white rounded-3xl border border-gray-100 shadow-2xl max-w-2xl w-full overflow-hidden">
+          <div className="bg-[#2D3A4A] px-8 py-10 text-white text-center flex flex-col items-center">
+            <div className="bg-white p-4 rounded-2xl mb-8 shadow-xl">
+              <ProcrentureLogo large />
+            </div>
+            <h1 className="text-3xl font-black mb-2 tracking-tight">General Instructions</h1>
+            <p className="text-lg opacity-90 font-semibold text-blue-100">{exam.title}</p>
+          </div>
+          <div className="p-8">
+            <div className="space-y-6 mb-8">
+              <div>
+                <h3 className="text-sm font-bold text-gray-800 uppercase tracking-wider mb-3 flex items-center gap-2">
+                  <div className="w-1.5 h-3 bg-blue-500 rounded-full" />
+                  Exam Rules
+                </h3>
+                <div className="space-y-3">
+                  {rules.map((rule, i) => (
+                    <div key={i} className="flex gap-3 text-sm text-gray-600 font-medium leading-relaxed bg-gray-50/50 p-3 rounded-xl border border-gray-100/50">
+                      <div className="w-5 h-5 rounded-full bg-blue-50 text-blue-600 flex items-center justify-center text-[10px] font-bold shrink-0 mt-0.5">{i+1}</div>
+                      <p>{rule}</p>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div className="p-4 bg-amber-50 border border-amber-100 rounded-xl flex gap-3">
+                <AlertCircle size={18} className="text-amber-600 shrink-0" />
+                <p className="text-xs text-amber-800 leading-relaxed font-semibold">
+                  <strong>Important:</strong> By clicking 'Start Examination', your browser will enter fullscreen mode and your camera will be activated for proctoring purposes.
+                </p>
+              </div>
+            </div>
+
+            <button
+              onClick={() => setIsStarted(true)}
+              className="w-full py-4 bg-[#2D3A4A] text-white rounded-xl font-bold text-sm hover:bg-[#1a2535] transition-all transform hover:scale-[1.01] active:scale-[0.99] shadow-lg flex items-center justify-center gap-2"
+            >
+              Start Examination
+            </button>
+            <p className="text-center text-[10px] text-gray-400 mt-4 uppercase tracking-widest font-bold">Progrentures Solution</p>
+          </div>
+        </div>
       </div>
     )
   }
@@ -510,6 +623,7 @@ export default function ExamTakePage({ params }: { params: Promise<{ id: string 
   const allQuestions = exam.sections.flatMap(sec => sec.questions)
   const totalQuestions = allQuestions.length
   const totalAnswered = answers.filter((a) => Array.isArray(a.answer) ? a.answer.some(Boolean) : !!a.answer).length
+  const hasCodingQuestions = exam.sections.some(sec => sec.questions.some(q => q.type === "coding"))
   const answeredInSection = currentSection >= 0 && section ? section.questions.filter((q) => {
     const a = getAnswer(q._id)
     return Array.isArray(a?.answer) ? a!.answer.some(Boolean) : !!a?.answer
@@ -546,12 +660,14 @@ export default function ExamTakePage({ params }: { params: Promise<{ id: string 
         >
           Questions
         </button>
-        <button
-          className={`px-4 py-1.5 rounded-lg text-sm font-semibold whitespace-nowrap transition-colors ${currentSection === -2 ? "bg-[#2D3A4A] text-white" : "text-gray-500 hover:bg-gray-100"}`}
-          onClick={() => { setCurrentSection(-2); setCurrentQ(0) }}
-        >
-          Coding Problems <Code className="inline w-4 h-4 ml-1 align-text-bottom" />
-        </button>
+        {hasCodingQuestions && (
+          <button
+            className={`px-4 py-1.5 rounded-lg text-sm font-semibold whitespace-nowrap transition-colors ${currentSection === -2 ? "bg-[#2D3A4A] text-white" : "text-gray-500 hover:bg-gray-100"}`}
+            onClick={() => { setCurrentSection(-2); setCurrentQ(0) }}
+          >
+            Coding Problems <Code className="inline w-4 h-4 ml-1 align-text-bottom" />
+          </button>
+        )}
         <span className="ml-auto text-sm font-semibold text-[#10B981] whitespace-nowrap">
           {totalAnswered}/{totalQuestions} answered
         </span>
@@ -711,8 +827,8 @@ export default function ExamTakePage({ params }: { params: Promise<{ id: string 
           {/* Coding — LeetCode-style layout */}
           {question.type === "coding" && (() => {
             const qId = question._id
-            const code = (getAnswer(qId)?.answer as string) || question.codeTemplate || ""
             const lang = codeLanguage[qId] || "python"
+            const code = (getAnswer(qId)?.answer as string) || (question.codeTemplates && question.codeTemplates[lang]) || question.codeTemplate || ""
             const visibleCases = (question.testCases || []).filter(tc => !tc.hidden)
             const results = testCaseResults[qId] || []
             const visibleResults = results.filter(r => !r.hidden)
@@ -782,17 +898,44 @@ export default function ExamTakePage({ params }: { params: Promise<{ id: string 
                 <div className="flex-1 flex flex-col gap-3 min-w-0">
                   {/* Language selector + action buttons */}
                   <div className="bg-[#1e2a38] rounded-t-2xl px-4 py-2.5 flex items-center gap-3">
-                    <div className="flex gap-1">
-                      {[["python","Python"],["javascript","JavaScript"],["java","Java"],["cpp","C++"],["c","C"],["typescript","TypeScript"],["go","Go"],["rust","Rust"]].map(([val, label]) => (
-                        <button key={val}
-                          onClick={() => setCodeLanguage(p => ({ ...p, [qId]: val }))}
-                          className={`px-3 py-1 text-xs font-semibold rounded-md transition-colors ${
-                            lang === val ? "bg-white text-[#1e2a38]" : "text-gray-400 hover:text-white"
-                          }`}
-                        >{label}</button>
-                      ))}
+                    <div className="relative">
+                      {(() => {
+                        const availableLangs = question.languages && question.languages.length > 0 
+                          ? question.languages 
+                          : ["Python"]; // DEFAULT FALLBACK
+                        
+                        return (
+                          <div className="flex items-center gap-2">
+                             <select
+                              value={lang}
+                              onChange={(e) => {
+                                const newLang = e.target.value;
+                                const currentAns = getAnswer(qId)?.answer;
+                                const oldTemplate = (question.codeTemplates && question.codeTemplates[lang]) || question.codeTemplate || "";
+                                const newTemplate = (question.codeTemplates && question.codeTemplates[newLang]) || "";
+                                
+                                setCodeLanguage(p => ({ ...p, [qId]: newLang }));
+                                if (!currentAns || currentAns === oldTemplate) {
+                                  setAnswer(qId, newTemplate, "coding");
+                                }
+                              }}
+                              className="bg-[#2d3a4a] text-xs font-bold text-white px-3 py-1.5 rounded-lg border border-gray-700 focus:outline-none hover:bg-[#3a4a5a] cursor-pointer appearance-none pr-8 min-w-[120px]"
+                            >
+                              {availableLangs.map(l => (
+                                <option key={l.toLowerCase()} value={l.toLowerCase()}>{l}</option>
+                              ))}
+                            </select>
+                            <div className="absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none text-gray-400">
+                              <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="3" d="M19 9l-7 7-7-7" /></svg>
+                            </div>
+                          </div>
+                        )
+                      })()}
                     </div>
-                    <span className="text-[10px] text-gray-500 ml-auto">Judge0 CE</span>
+                    <span className="text-[10px] text-gray-500 ml-auto flex items-center gap-1.5">
+                      <div className="w-1.5 h-1.5 rounded-full bg-green-500 animate-pulse" />
+                      Judge0 CE
+                    </span>
                   </div>
 
                   {/* Code editor */}
@@ -899,7 +1042,7 @@ export default function ExamTakePage({ params }: { params: Promise<{ id: string 
                                 {r.passed ? (
                                   <span className="ml-1.5 text-green-500">✓ Passed</span>
                                 ) : (
-                                  <span className="ml-1.5 text-red-500">✗ {r.status}</span>
+                                  <span className="ml-1.5 text-red-500">✗ {r.status === "Accepted" ? "Wrong Answer" : r.status}</span>
                                 )}
                               </p>
                               <div className={`rounded-lg p-2.5 font-mono text-xs min-h-[48px] whitespace-pre-wrap border ${
@@ -1036,10 +1179,10 @@ export default function ExamTakePage({ params }: { params: Promise<{ id: string 
 
           {/* Summary + submit */}
           <div className="p-4 border-t border-gray-100">
-            <ProctoringCamera onFaceEvent={(evt) => {
+            {isStarted && <ProctoringCamera onFaceEvent={(evt) => {
               if (evt === "no-face") logEvent("no-face", "Face not visible in camera")
               else if (evt === "multiple-faces") logEvent("multiple-faces", "Multiple faces detected — possible plagiarism")
-            }} />
+            }} />}
             <div className="text-xs space-y-1.5 text-gray-600 mb-3">
               {[
                 { label: "Answered", val: answers.filter((a) => Array.isArray(a.answer) ? a.answer.some(Boolean) : !!a.answer).length, color: "text-[#10B981]" },
@@ -1063,8 +1206,68 @@ export default function ExamTakePage({ params }: { params: Promise<{ id: string 
         </aside>
       </div>
 
+      {/* Submission Confirmation Modal */}
+      {showSubmitConfirm && (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
+          <div className="absolute inset-0 bg-[#1a2535]/80 backdrop-blur-sm" onClick={() => setShowSubmitConfirm(false)} />
+          <div className="bg-white rounded-3xl shadow-2xl w-full max-w-md relative overflow-hidden animate-in zoom-in-95 duration-200">
+            <div className="bg-[#2D3A4A] p-6 text-white text-center">
+              <div className="w-16 h-16 bg-white/10 rounded-2xl flex items-center justify-center mx-auto mb-4">
+                <FileText size={32} />
+              </div>
+              <h3 className="text-xl font-bold">Ready to Submit?</h3>
+              <p className="text-sm opacity-70">Please review your attempt summary below.</p>
+            </div>
+            
+            <div className="p-6">
+              <div className="grid grid-cols-2 gap-3 mb-6">
+                <div className="bg-green-50 p-4 rounded-2xl border border-green-100">
+                  <p className="text-[10px] font-bold text-green-600 uppercase mb-1">Answered</p>
+                  <p className="text-2xl font-black text-green-700">{totalAnswered}</p>
+                </div>
+                <div className="bg-red-50 p-4 rounded-2xl border border-red-100">
+                  <p className="text-[10px] font-bold text-red-600 uppercase mb-1">Remaining</p>
+                  <p className="text-2xl font-black text-red-700">{totalQuestions - totalAnswered}</p>
+                </div>
+              </div>
+
+              <div className="space-y-3 mb-8">
+                <div className="flex items-center justify-between text-sm py-2 border-b border-gray-100">
+                  <span className="text-gray-500 font-medium">Total Questions</span>
+                  <span className="font-bold text-[#1a2535]">{totalQuestions}</span>
+                </div>
+                <div className="flex items-center justify-between text-sm py-2 border-b border-gray-100">
+                  <span className="text-gray-500 font-medium">Marked for Review</span>
+                  <span className="font-bold text-amber-500">{answers.filter(a => a.isMarkedForReview).length}</span>
+                </div>
+                <div className="flex items-center justify-between text-sm py-2 border-b border-gray-100">
+                  <span className="text-gray-500 font-medium">Proctoring Warnings</span>
+                  <span className={`font-bold ${procState.warnings > 0 ? "text-red-500" : "text-green-500"}`}>
+                    {procState.warnings} / {exam.proctoring.maxWarnings}
+                  </span>
+                </div>
+              </div>
+
+              <div className="flex gap-3">
+                <button
+                  onClick={() => setShowSubmitConfirm(false)}
+                  className="flex-1 py-3 border border-gray-200 text-gray-600 font-bold rounded-xl hover:bg-gray-50 transition-colors"
+                >
+                  Cancel
+                </button>
+                <button
+                  onClick={confirmSubmit}
+                  className="flex-1 py-3 bg-[#10B981] text-white font-bold rounded-xl hover:bg-[#059669] shadow-lg shadow-green-200 transition-colors"
+                >
+                  Confirm & Submit
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
       {/* Micro-notification toasts */}
-      <div className="fixed bottom-4 right-4 z-50 flex flex-col gap-2 pointer-events-none">
+      <div className="fixed bottom-4 right-4 z-50 flex flex-col gap-2 pointer-events-none text-right">
         {toasts.map((t) => (
           <div
             key={t.id}
