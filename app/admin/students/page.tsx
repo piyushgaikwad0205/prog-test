@@ -33,7 +33,7 @@ export default function StudentsPage() {
   return (
     <div className="p-8">
       <div className="flex items-center justify-between mb-6">
-        <h1 className="text-2xl font-bold text-[#2D3A4A]">Students</h1>
+        <h1 className="text-2xl font-bold text-primary">Students</h1>
         <div className="relative">
           <input
             className="pl-9 pr-4 py-2 border border-gray-200 rounded-lg text-sm bg-white focus:outline-none focus:border-[#10B981] w-64"
@@ -59,7 +59,7 @@ export default function StudentsPage() {
             </div>
             <div>
               <p className="text-xs text-gray-500">{stat.label}</p>
-              <p className="text-2xl font-bold text-[#2D3A4A]">{stat.value}</p>
+              <p className="text-2xl font-bold text-primary">{stat.value}</p>
             </div>
           </div>
         ))}
@@ -85,10 +85,10 @@ export default function StudentsPage() {
                 <tr key={s._id} className="border-b border-gray-50 hover:bg-gray-50 last:border-0">
                   <td className="px-6 py-4">
                     <div className="flex items-center gap-3">
-                      <div className="w-8 h-8 rounded-full bg-[#2D3A4A] flex items-center justify-center text-white text-xs font-bold">
+                      <div className="w-8 h-8 rounded-full bg-primary flex items-center justify-center text-white text-xs font-bold">
                         {s.studentName?.charAt(0)?.toUpperCase() || "?"}
                       </div>
-                      <span className="text-sm font-medium text-[#2D3A4A]">{s.studentName}</span>
+                      <span className="text-sm font-medium text-primary">{s.studentName}</span>
                     </div>
                   </td>
                   <td className="px-6 py-4 text-sm text-gray-500">{s._id}</td>

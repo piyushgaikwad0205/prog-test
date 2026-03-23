@@ -9,7 +9,7 @@ export interface IAttempt extends Document {
   startedAt: Date
   submittedAt?: Date
   timeSpent?: number
-  status: "in-progress" | "submitted" | "auto-submitted"
+  status: "in-progress" | "submitted" | "auto-submitted" | "graded"
   answers: {
     questionId: string
     sectionType: string
@@ -18,11 +18,14 @@ export interface IAttempt extends Document {
     testResults?: any
     totalPassed?: number
     totalCases?: number
+    manualScore?: number
   }[]
   score?: number
+  manualScore?: number
   maxScore?: number
   percentage?: number
   passed?: boolean
+  isGraded?: boolean
   proctoring: {
     warnings: number
     events: {
@@ -45,7 +48,7 @@ const AttemptSchema = new Schema<IAttempt>(
     startedAt: { type: Date, default: Date.now },
     submittedAt: Date,
     timeSpent: Number,
-    status: { type: String, enum: ["in-progress", "submitted", "auto-submitted"], default: "in-progress" },
+    status: { type: String, enum: ["in-progress", "submitted", "auto-submitted", "graded"], default: "in-progress" },
     answers: [
       {
         questionId: String,
@@ -55,12 +58,15 @@ const AttemptSchema = new Schema<IAttempt>(
         testResults: Schema.Types.Mixed,
         totalPassed: Number,
         totalCases: Number,
+        manualScore: { type: Number, default: 0 },
       },
     ],
     score: Number,
+    manualScore: { type: Number, default: 0 },
     maxScore: Number,
     percentage: Number,
     passed: Boolean,
+    isGraded: { type: Boolean, default: false },
     proctoring: {
       warnings: { type: Number, default: 0 },
       events: [
@@ -78,6 +84,8 @@ const AttemptSchema = new Schema<IAttempt>(
   { timestamps: true }
 )
 
-export default mongoose.models.Attempt
-  ? (mongoose.models.Attempt as mongoose.Model<IAttempt>)
-  : mongoose.model<IAttempt>("Attempt", AttemptSchema)
+if (mongoose.models.Attempt) {
+  mongoose.deleteModel("Attempt");
+}
+const Attempt = mongoose.model<IAttempt>("Attempt", AttemptSchema)
+export default Attempt

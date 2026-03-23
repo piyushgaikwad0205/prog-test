@@ -12,11 +12,27 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
     if (!/^[0-9a-fA-F]{24}$/.test(id)) {
       return NextResponse.json({ error: "Not found" }, { status: 404 })
     }
-    const attempt = await Attempt.findById(id).populate("examId", "title totalMarks passMarks duration subject settings").lean()
+    const attempt = await Attempt.findById(id).populate("examId", "title totalMarks passMarks duration subject settings sections").lean()
     if (!attempt) return NextResponse.json({ error: "Not found" }, { status: 404 })
     const examData = attempt.examId as Record<string, unknown> | null
     const showResults = (examData as any)?.settings?.showResults ?? true
-    return NextResponse.json({ attempt, showResults })
+    
+    // Sanitize attempt data if results are hidden
+    const sanitizedAttempt = { ...attempt }
+    if (!showResults) {
+      delete (sanitizedAttempt as any).score
+      delete (sanitizedAttempt as any).percentage
+      delete (sanitizedAttempt as any).passed
+      delete (sanitizedAttempt as any).manualScore
+      if (sanitizedAttempt.answers) {
+        sanitizedAttempt.answers = sanitizedAttempt.answers.map((ans: any) => {
+          const { correct, marks, manualScore, ...rest } = ans
+          return rest
+        })
+      }
+    }
+
+    return NextResponse.json({ attempt: sanitizedAttempt, showResults })
   } catch (error) {
     console.error("[v0] Get attempt error:", error)
     return NextResponse.json({ error: "Internal server error" }, { status: 500 })
@@ -86,7 +102,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
             q.blanks.forEach((blank: { answer: string }, i: number) => {
               if (
                 studentAnswers[i] &&
-                studentAnswers[i].toLowerCase().trim() === blank.answer.toLowerCase().trim()
+                studentAnswers[i].trim() === blank.answer.trim()
               ) {
                 blankScore += q.marks / q.blanks!.length
               }
@@ -126,7 +142,23 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
 
     await attempt.save()
     const showResults = exam?.settings?.showResults ?? true
-    return NextResponse.json({ attempt, showResults })
+    
+    // Sanitize attempt data if results are hidden
+    const sanitizedAttempt = { ...attempt.toObject() }
+    if (!showResults) {
+      delete (sanitizedAttempt as any).score
+      delete (sanitizedAttempt as any).percentage
+      delete (sanitizedAttempt as any).passed
+      delete (sanitizedAttempt as any).manualScore
+      if (sanitizedAttempt.answers) {
+        sanitizedAttempt.answers = sanitizedAttempt.answers.map((ans: any) => {
+          const { correct, marks, manualScore, ...rest } = ans
+          return rest
+        })
+      }
+    }
+
+    return NextResponse.json({ attempt: sanitizedAttempt, showResults })
   } catch (error) {
     console.error("[v0] Submit attempt error:", error)
     return NextResponse.json({ error: "Internal server error" }, { status: 500 })

@@ -644,7 +644,7 @@ function Step3({ questions, setQuestions }: { questions: Question[]; setQuestion
             {questions.length === 0 ? "No questions yet. Add your first question above." : "No questions match your search."}
           </div>
         ) : (
-          <div className="space-y-2 overflow-y-auto max-h-[50vh] pr-1">
+          <div className="space-y-2 overflow-y-auto max-h-[550px] pr-2 custom-scrollbar">
             {filtered.map((q, idx) => {
               const meta = TYPE_META[q.type]
               return (

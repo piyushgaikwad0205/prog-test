@@ -13,7 +13,7 @@ export default function SettingsPage() {
 
   return (
     <div className="p-8 max-w-3xl">
-      <h1 className="text-2xl font-bold text-[#2D3A4A] mb-6">Settings</h1>
+      <h1 className="text-2xl font-bold text-primary mb-6">Settings</h1>
 
       <div className="space-y-5">
         {/* Platform Info */}
@@ -22,7 +22,7 @@ export default function SettingsPage() {
             <div className="w-8 h-8 bg-blue-50 rounded-lg flex items-center justify-center">
               <Info size={16} className="text-blue-500" />
             </div>
-            <h2 className="font-semibold text-[#2D3A4A]">Platform Info</h2>
+            <h2 className="font-semibold text-primary">Platform Info</h2>
           </div>
           <div className="grid grid-cols-2 gap-4 text-sm">
             <div>
@@ -48,7 +48,7 @@ export default function SettingsPage() {
             <div className="w-8 h-8 bg-green-50 rounded-lg flex items-center justify-center">
               <Shield size={16} className="text-green-500" />
             </div>
-            <h2 className="font-semibold text-[#2D3A4A]">Proctoring Defaults</h2>
+            <h2 className="font-semibold text-primary">Proctoring Defaults</h2>
           </div>
           <div className="space-y-3 text-sm">
             {[
@@ -60,7 +60,7 @@ export default function SettingsPage() {
                 <input
                   type="checkbox"
                   defaultChecked={item.defaultChecked}
-                  className="w-4 h-4 rounded border-gray-300 accent-[#2D3A4A]"
+                  className="w-4 h-4 rounded border-gray-300 accent-primary"
                 />
                 <span className="text-gray-700">{item.label}</span>
               </label>
@@ -84,7 +84,7 @@ export default function SettingsPage() {
             <div className="w-8 h-8 bg-yellow-50 rounded-lg flex items-center justify-center">
               <Bell size={16} className="text-yellow-500" />
             </div>
-            <h2 className="font-semibold text-[#2D3A4A]">Notifications</h2>
+            <h2 className="font-semibold text-primary">Notifications</h2>
           </div>
           <div className="space-y-3 text-sm">
             {[
@@ -95,7 +95,7 @@ export default function SettingsPage() {
                 <input
                   type="checkbox"
                   defaultChecked={item.defaultChecked}
-                  className="w-4 h-4 rounded border-gray-300 accent-[#2D3A4A]"
+                  className="w-4 h-4 rounded border-gray-300 accent-primary"
                 />
                 <span className="text-gray-700">{item.label}</span>
               </label>
@@ -109,7 +109,7 @@ export default function SettingsPage() {
             <div className="w-8 h-8 bg-purple-50 rounded-lg flex items-center justify-center">
               <Database size={16} className="text-purple-500" />
             </div>
-            <h2 className="font-semibold text-[#2D3A4A]">Database</h2>
+            <h2 className="font-semibold text-primary">Database</h2>
           </div>
           <div className="flex items-center gap-2">
             <div className="w-2 h-2 bg-green-400 rounded-full animate-pulse" />
@@ -119,7 +119,7 @@ export default function SettingsPage() {
 
         <button
           onClick={handleSave}
-          className="px-6 py-2.5 bg-[#2D3A4A] text-white text-sm font-medium rounded-lg hover:bg-[#1e2a38] transition-colors"
+          className="px-6 py-2.5 bg-primary text-white text-sm font-medium rounded-lg hover:bg-accent transition-colors"
         >
           {saved ? "Saved!" : "Save Settings"}
         </button>

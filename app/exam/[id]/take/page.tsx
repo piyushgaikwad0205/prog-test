@@ -208,6 +208,18 @@ export default function ExamTakePage({ params }: { params: Promise<{ id: string 
           router.push(`/exam/${id}`)
           return 
         }
+        // 1. Check if already submitted
+        const attempt = attemptRes.attempt || attemptRes
+        if (attempt && (attempt.status === "submitted" || attempt.status === "auto-submitted")) {
+          const showResults = examRes.exam?.settings?.showResults ?? true
+          if (showResults) {
+            router.push(`/exam/${id}/result?attemptId=${attemptId}`)
+          } else {
+            router.push(`/exam/${id}/result/analytics?attemptId=${attemptId}`)
+          }
+          return
+        }
+
         const examData: ExamData = examRes.exam
         // Optionally randomize questions per section
         if (examData.settings?.randomize) {
@@ -218,16 +230,11 @@ export default function ExamTakePage({ params }: { params: Promise<{ id: string 
         }
         setExam(examData)
         setTimeLeft(examData.duration * 60)
-        // Load student info from attempt
-        const attempt = attemptRes.attempt || attemptRes
+
+        // 2. Load student info from attempt
         if (attempt) {
-          setStudentName(attempt.studentName || attempt.student?.name || "Student")
-          setStudentRoll(
-            attempt.rollNumber ||
-              attempt.student?.rollNo ||
-              attempt.studentEmail?.split("@")[0] ||
-              "N/A"
-          )
+          setStudentName(attempt.studentName || "Student")
+          setStudentRoll(attempt.rollNumber || "N/A")
         }
         // Restore state IMMEDIATELY with attempt data
         restoreExamState(attempt)
@@ -383,14 +390,33 @@ export default function ExamTakePage({ params }: { params: Promise<{ id: string 
     }
   }
 
-  const toggleReview = (qId: string, sectionType: string) => {
+  const toggleReview = async (qId: string, sectionType: string) => {
+    let updatedAnswers: Answer[] = []
     setAnswers((prev) => {
       const idx = prev.findIndex((a) => a.questionId === qId)
       if (idx >= 0) {
-        const n = [...prev]; n[idx] = { ...n[idx], isMarkedForReview: !n[idx].isMarkedForReview }; return n
+        updatedAnswers = [...prev];
+        updatedAnswers[idx] = { ...updatedAnswers[idx], isMarkedForReview: !updatedAnswers[idx].isMarkedForReview };
+      } else {
+        updatedAnswers = [...prev, { questionId: qId, sectionType, answer: "", isMarkedForReview: true }];
       }
-      return [...prev, { questionId: qId, sectionType, answer: "", isMarkedForReview: true }]
+      return updatedAnswers
     })
+
+    if (attemptId) {
+      // Immediate save to DB for review toggle
+      setTimeout(async () => {
+         try {
+           await fetch(`/api/attempts/${attemptId}`, {
+             method: "PATCH",
+             headers: { "Content-Type": "application/json" },
+             body: JSON.stringify({ 
+                answers: updatedAnswers.length > 0 ? updatedAnswers : undefined 
+             }),
+           })
+         } catch (e) { console.error("Auto-sync for review toggle failed") }
+      }, 0)
+    }
   }
 
   const getStatus = (secIdx: number, qIdx: number, q: Question): QuestionStatus => {
@@ -516,7 +542,7 @@ export default function ExamTakePage({ params }: { params: Promise<{ id: string 
     return (
       <div className="min-h-screen bg-gray-50 flex items-center justify-center">
         <div className="text-center">
-          <div className="w-10 h-10 border-4 border-[#2D3A4A] border-t-transparent rounded-full animate-spin mx-auto mb-3" />
+          <div className="w-10 h-10 border-4 border-primary border-t-transparent rounded-full animate-spin mx-auto mb-3" />
           <p className="text-gray-500 text-sm">Loading exam...</p>
         </div>
       </div>
@@ -535,7 +561,7 @@ export default function ExamTakePage({ params }: { params: Promise<{ id: string 
     return (
       <div className="min-h-screen bg-[#f8f9fc] flex items-center justify-center p-6">
         <div className="bg-white rounded-3xl border border-gray-100 shadow-2xl max-w-2xl w-full overflow-hidden">
-          <div className="bg-[#2D3A4A] px-8 py-10 text-white text-center flex flex-col items-center">
+          <div className="bg-primary px-8 py-10 text-white text-center flex flex-col items-center">
             <div className="bg-white p-4 rounded-2xl mb-8 shadow-xl">
               <ProcrentureLogo large />
             </div>
@@ -569,7 +595,7 @@ export default function ExamTakePage({ params }: { params: Promise<{ id: string 
 
             <button
               onClick={() => setIsStarted(true)}
-              className="w-full py-4 bg-[#2D3A4A] text-white rounded-xl font-bold text-sm hover:bg-[#1a2535] transition-all transform hover:scale-[1.01] active:scale-[0.99] shadow-lg flex items-center justify-center gap-2"
+              className="w-full py-4 bg-primary text-white rounded-xl font-bold text-sm hover:bg-accent transition-all transform hover:scale-[1.01] active:scale-[0.99] shadow-lg flex items-center justify-center gap-2"
             >
               Start Examination
             </button>
@@ -607,7 +633,7 @@ export default function ExamTakePage({ params }: { params: Promise<{ id: string 
   if (!question) {
     return (
       <div className="flex flex-col items-center justify-center h-full p-8">
-        <h2 className="text-2xl font-bold mb-4 text-[#2D3A4A]">You have reached the end of this section.</h2>
+        <h2 className="text-2xl font-bold mb-4 text-foreground">You have reached the end of this section.</h2>
         <p className="mb-6 text-gray-600">Please review your answers or submit your exam when ready.</p>
         <button
           onClick={handleSubmitExam}
@@ -645,6 +671,7 @@ export default function ExamTakePage({ params }: { params: Promise<{ id: string 
         title={exam.title}
         section={section ? section.name : (currentSection === -2 ? "Coding Problems" : "Questions")}
         timeLeft={timeLeft}
+        duration={exam.duration * 60}
         studentName={studentName}
         rollNo={studentRoll}
         onSubmit={handleSubmitExam}
@@ -655,14 +682,14 @@ export default function ExamTakePage({ params }: { params: Promise<{ id: string 
       {/* Section Tabs: Questions and Coding Problems */}
       <div className="bg-white border-b border-gray-200 px-6 py-2.5 flex items-center gap-2 overflow-x-auto shrink-0 sticky top-0 z-20">
         <button
-          className={`px-4 py-1.5 rounded-lg text-sm font-semibold whitespace-nowrap transition-colors ${currentSection === -1 ? "bg-[#2D3A4A] text-white" : "text-gray-500 hover:bg-gray-100"}`}
+          className={`px-4 py-1.5 rounded-lg text-sm font-semibold whitespace-nowrap transition-colors ${currentSection === -1 ? "bg-accent text-white" : "text-gray-500 hover:bg-gray-100"}`}
           onClick={() => { setCurrentSection(-1); setCurrentQ(0) }}
         >
           Questions
         </button>
         {hasCodingQuestions && (
           <button
-            className={`px-4 py-1.5 rounded-lg text-sm font-semibold whitespace-nowrap transition-colors ${currentSection === -2 ? "bg-[#2D3A4A] text-white" : "text-gray-500 hover:bg-gray-100"}`}
+            className={`px-4 py-1.5 rounded-lg text-sm font-semibold whitespace-nowrap transition-colors ${currentSection === -2 ? "bg-accent text-white" : "text-gray-500 hover:bg-gray-100"}`}
             onClick={() => { setCurrentSection(-2); setCurrentQ(0) }}
           >
             Coding Problems <Code className="inline w-4 h-4 ml-1 align-text-bottom" />
@@ -675,11 +702,11 @@ export default function ExamTakePage({ params }: { params: Promise<{ id: string 
 
       <div className="flex flex-1 overflow-hidden">
         {/* Main question area */}
-        <main className="flex-1 overflow-y-auto p-6">
+        <main className="flex-1 overflow-y-auto p-6" style={{ maxHeight: 'calc(100vh - 180px)', overflowY: 'auto' }}>
           {/* Section header and instructions */}
           {currentSection === -1 && (
             <div className="mb-6 flex items-center gap-3">
-              <span className="inline-flex items-center px-3 py-1.5 bg-[#2D3A4A] text-white rounded-lg font-semibold text-base"><svg className="w-5 h-5 mr-2" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01" /></svg>Questions</span>
+              <span className="inline-flex items-center px-3 py-1.5 bg-accent text-white rounded-lg font-semibold text-base"><svg className="w-5 h-5 mr-2" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01" /></svg>Questions</span>
             </div>
           )}
           {currentSection === -2 && (
@@ -690,7 +717,7 @@ export default function ExamTakePage({ params }: { params: Promise<{ id: string 
           )}
           {/* Question meta */}
           <div className="flex items-center gap-3 mb-5 flex-wrap">
-            <div className="w-10 h-10 rounded-xl bg-[#2D3A4A] flex items-center justify-center shrink-0">
+            <div className="w-10 h-10 rounded-xl bg-accent flex items-center justify-center shrink-0">
               <span className="text-white font-bold text-sm">Q{currentQ + 1}</span>
             </div>
             <span className="px-3 py-1.5 bg-gray-100 text-gray-600 text-xs font-semibold rounded-full uppercase tracking-wide">
@@ -710,7 +737,7 @@ export default function ExamTakePage({ params }: { params: Promise<{ id: string 
             )}
             <div className="ml-auto flex items-center gap-2">
               <button
-                onClick={() => toggleReview(question._id, section.type)}
+                onClick={() => toggleReview(question._id, section?.type || question.type || "unknown")}
                 className={`px-4 py-2 text-sm font-semibold border rounded-xl transition-colors ${
                   isReview(question._id)
                     ? "border-[#F59E0B] bg-amber-50 text-[#F59E0B]"
@@ -720,44 +747,55 @@ export default function ExamTakePage({ params }: { params: Promise<{ id: string 
                 {isReview(question._id) ? "Marked for Review" : "Mark for Review"}
               </button>
               <button
-                onClick={() => setAnswer(question._id, "", section.type)}
-                className="px-4 py-2 text-sm font-semibold border border-gray-300 text-gray-600 rounded-xl hover:bg-gray-50"
+                onClick={() => setAnswer(question._id, "", section?.type || question.type || "unknown", true)}
+                className="px-4 py-2 text-sm font-semibold border border-gray-300 text-gray-600 rounded-xl hover:bg-gray-50 transition-colors"
               >
-                Clear
+                Clear Option
               </button>
             </div>
           </div>
 
           {/* Question text (non-coding) */}
           {question.type !== "coding" && (
-            <div className="bg-white border border-gray-200 rounded-2xl p-6 mb-5">
-              <p className="text-[#1a2535] font-medium text-base leading-relaxed">{question.questionText}</p>
+            <div className="bg-white border border-gray-200 rounded-2xl p-6 mb-5 space-y-4">
+              <p className="text-foreground font-bold text-base leading-relaxed">{question.questionText}</p>
+              {question.questionImage && (
+                <div className="relative w-full max-h-[400px] rounded-xl overflow-hidden border border-gray-100 bg-gray-50 shadow-sm flex items-center justify-center">
+                   <img src={question.questionImage} alt="Question" className="max-w-full max-h-[400px] object-contain" />
+                </div>
+              )}
             </div>
           )}
 
           {/* MCQ */}
-          {question.type === "mcq" && question.options && (
-            <div className="space-y-3">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {question.options.map((opt, oi) => {
                 const key = optionKeys[oi] || String(oi)
                 const selected = getAnswer(question._id)?.answer === key
+                const optImg = question.optionImages?.[oi]
                 return (
                   <button
                     key={oi}
-                    onClick={() => setAnswer(question._id, key, section?.type || question.type)}
-                    className={`w-full flex items-center gap-4 px-5 py-4 border-2 rounded-2xl text-left transition-all ${
-                      selected ? "border-[#2D3A4A] bg-gray-50" : "border-gray-200 bg-white hover:border-gray-300 hover:bg-gray-50"
+                    onClick={() => setAnswer(question._id, key, section?.type || question.type || "mcq", true)}
+                    className={`flex flex-col border-2 rounded-2xl text-left transition-all ${
+                      selected ? "border-primary bg-blue-50/20" : "border-gray-200 bg-white hover:border-gray-300 hover:bg-gray-50"
                     }`}
                   >
-                    <div className={`w-8 h-8 rounded-full border-2 flex items-center justify-center shrink-0 font-bold text-sm ${
-                      selected ? "border-[#2D3A4A] bg-[#2D3A4A] text-white" : "border-gray-300 text-gray-500"
-                    }`}>{key}</div>
-                    <span className={`font-medium ${selected ? "text-[#1a2535]" : "text-gray-600"}`}>{opt}</span>
+                    {optImg && (
+                      <div className="w-full aspect-video bg-gray-50 border-b border-gray-100 flex items-center justify-center overflow-hidden">
+                         <img src={optImg} alt={`Option ${key}`} className="w-full h-full object-contain" />
+                      </div>
+                    )}
+                    <div className="flex items-center gap-4 px-5 py-4">
+                       <div className={`w-8 h-8 rounded-full border-2 flex items-center justify-center shrink-0 font-bold text-sm ${
+                         selected ? "border-primary bg-primary text-white" : "border-gray-300 text-gray-500"
+                       }`}>{key}</div>
+                       <span className={`font-bold ${selected ? "text-foreground" : "text-gray-600"}`}>{opt}</span>
+                    </div>
                   </button>
                 )
               })}
             </div>
-          )}
 
           {/* True / False */}
           {question.type === "truefalse" && (

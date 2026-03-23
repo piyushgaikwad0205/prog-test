@@ -172,8 +172,8 @@ function BarChart({ data, showResults = true }: { data: { label: string; value: 
 // ─── Section Color Map ─────────────────────────────────────────────────────────
 
 const SECTION_COLORS = [
-  "#2563eb", "#0891b2", "#7c3aed", "#f59e0b", "#ef4444",
-  "#10b981", "#ec4899", "#6366f1", "#14b8a6", "#f97316"
+  "var(--primary)", "var(--accent)", "#1e293b", "#334155", "#475569",
+  "#64748b", "#94a3b8", "#cbd5e1", "#1a2535", "#2D3A4A"
 ]
 
 function getSectionColor(idx: number) {
@@ -225,6 +225,9 @@ function AnalyticsResultInner({ params }: { params: Promise<{ id: string }> }) {
         setAttempt(attemptRes.attempt)
         setExamFull(examRes.exam)
         setShowResults(attemptRes.showResults ?? true)
+        if (attemptRes.showResults === false) {
+          setQuestionFilter("all")
+        }
         setLoading(false)
       })
       .catch(() => { setError("Failed to load results"); setLoading(false) })
@@ -339,7 +342,7 @@ function AnalyticsResultInner({ params }: { params: Promise<{ id: string }> }) {
   if (loading) {
     return (
       <div className="min-h-screen bg-gray-50 flex flex-col items-center justify-center gap-4">
-        <div className="w-12 h-12 border-4 border-[#2D3A4A] border-t-transparent rounded-full animate-spin" />
+        <div className="w-12 h-12 border-4 border-primary border-t-transparent rounded-full animate-spin" />
         <p className="text-gray-500 text-sm font-medium">Loading your results...</p>
       </div>
     )
@@ -371,6 +374,7 @@ function AnalyticsResultInner({ params }: { params: Promise<{ id: string }> }) {
   const filteredQuestions = analytics.questionAnalyses.filter(qa => {
     if (questionFilter === "correct") return qa.isCorrect && !qa.isSkipped
     if (questionFilter === "incorrect") return !qa.isCorrect && !qa.isSkipped
+    if (questionFilter === "attempted") return !qa.isSkipped
     if (questionFilter === "skipped") return qa.isSkipped
     return true
   })
@@ -578,10 +582,13 @@ function AnalyticsResultInner({ params }: { params: Promise<{ id: string }> }) {
             <div className="flex items-start gap-6 flex-1">
               <div className="shrink-0">
                 <DonutChart
-                  segments={[
+                  segments={showResults ? [
                     { value: analytics.totalCorrect, color: "#10B981", label: "Correct" },
                     { value: analytics.totalIncorrect, color: "#ef4444", label: "Incorrect" },
                     { value: analytics.totalSkipped, color: "#f59e0b", label: "Skipped" },
+                  ] : [
+                    { value: analytics.totalCorrect + analytics.totalIncorrect, color: "var(--primary)", label: "Attempted" },
+                    { value: analytics.totalSkipped, color: "#cbd5e1", label: "Skipped" },
                   ]}
                   size={140}
                   strokeWidth={24}
@@ -596,7 +603,7 @@ function AnalyticsResultInner({ params }: { params: Promise<{ id: string }> }) {
                       {passed ? "PASSED" : "FAILED"}
                     </span>
                   ) : (
-                    <span className="px-3 py-1 rounded-full text-xs font-bold bg-[#2D3A4A] text-white">
+                    <span className="px-3 py-1 rounded-full text-xs font-bold bg-primary text-white">
                       SUBMITTED
                     </span>
                   )}
@@ -631,16 +638,20 @@ function AnalyticsResultInner({ params }: { params: Promise<{ id: string }> }) {
             <div className="lg:w-[340px] shrink-0">
               <h3 className="text-sm font-bold text-[#1a2535] mb-3">Performance Summary</h3>
               <div className="grid grid-cols-2 gap-2">
-                <div className="flex items-center gap-2 px-3 py-2.5 bg-green-50 rounded-lg border border-green-100">
-                  <CheckCircle2 size={16} className="text-[#10B981] shrink-0" />
-                  <span className="text-sm font-medium text-gray-600">Correct</span>
-                  <span className="ml-auto text-lg font-extrabold text-[#10B981]">{analytics.totalCorrect}</span>
+                <div className={`flex items-center gap-2 px-3 py-2.5 rounded-lg border ${showResults ? "bg-green-50 border-green-100" : "bg-gray-50 border-gray-100"}`}>
+                  <CheckCircle2 size={16} className={`${showResults ? "text-[#10B981]" : "text-primary"} shrink-0`} />
+                  <span className="text-sm font-medium text-gray-600">{showResults ? "Correct" : "Attempted"}</span>
+                  <span className={`ml-auto text-lg font-extrabold ${showResults ? "text-[#10B981]" : "text-primary"}`}>
+                    {showResults ? analytics.totalCorrect : (analytics.totalCorrect + analytics.totalIncorrect)}
+                  </span>
                 </div>
-                <div className="flex items-center gap-2 px-3 py-2.5 bg-red-50 rounded-lg border border-red-100">
-                  <XCircle size={16} className="text-red-500 shrink-0" />
-                  <span className="text-sm font-medium text-gray-600">Incorrect</span>
-                  <span className="ml-auto text-lg font-extrabold text-red-500">{analytics.totalIncorrect}</span>
-                </div>
+                {showResults && (
+                  <div className="flex items-center gap-2 px-3 py-2.5 bg-red-50 rounded-lg border border-red-100">
+                    <XCircle size={16} className="text-red-500 shrink-0" />
+                    <span className="text-sm font-medium text-gray-600">Incorrect</span>
+                    <span className="ml-auto text-lg font-extrabold text-red-500">{analytics.totalIncorrect}</span>
+                  </div>
+                )}
                 <div className="flex items-center gap-2 px-3 py-2.5 bg-amber-50 rounded-lg border border-amber-100">
                   <HelpCircle size={16} className="text-amber-500 shrink-0" />
                   <span className="text-sm font-medium text-gray-600">Skipped</span>
@@ -677,10 +688,13 @@ function AnalyticsResultInner({ params }: { params: Promise<{ id: string }> }) {
             <div className="flex items-center justify-center">
               <div className="relative">
                 <DonutChart
-                  segments={[
+                  segments={showResults ? [
                     { value: analytics.totalCorrect, color: "#10B981", label: "Correct" },
                     { value: analytics.totalIncorrect, color: "#ef4444", label: "Incorrect" },
                     { value: analytics.totalSkipped, color: "#f59e0b", label: "Skipped" },
+                  ] : [
+                    { value: analytics.totalCorrect + analytics.totalIncorrect, color: "var(--primary)", label: "Attempted" },
+                    { value: analytics.totalSkipped, color: "#cbd5e1", label: "Skipped" },
                   ]}
                   size={180}
                   strokeWidth={32}
@@ -690,11 +704,14 @@ function AnalyticsResultInner({ params }: { params: Promise<{ id: string }> }) {
               </div>
             </div>
             <div className="flex justify-center gap-6 mt-4">
-              {[
+              {(showResults ? [
                 { label: "Correct", color: "#10B981", value: analytics.totalCorrect },
                 { label: "Incorrect", color: "#ef4444", value: analytics.totalIncorrect },
                 { label: "Skipped", color: "#f59e0b", value: analytics.totalSkipped },
-              ].map(item => (
+              ] : [
+                { label: "Attempted", color: "var(--primary)", value: analytics.totalCorrect + analytics.totalIncorrect },
+                { label: "Skipped", color: "#cbd5e1", value: analytics.totalSkipped },
+              ]).map(item => (
                 <div key={item.label} className="flex items-center gap-1.5">
                   <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: item.color }} />
                   <span className="text-xs text-gray-500">{item.label} ({item.value})</span>
@@ -729,12 +746,18 @@ function AnalyticsResultInner({ params }: { params: Promise<{ id: string }> }) {
                 <tr className="border-b border-gray-100">
                   <th className="text-left py-3 px-3 text-[10px] uppercase tracking-wider text-gray-400 font-semibold">Section</th>
                   <th className="text-center py-3 px-3 text-[10px] uppercase tracking-wider text-gray-400 font-semibold">Questions</th>
-                  <th className="text-center py-3 px-3 text-[10px] uppercase tracking-wider text-gray-400 font-semibold">Correct</th>
-                  <th className="text-center py-3 px-3 text-[10px] uppercase tracking-wider text-gray-400 font-semibold">Incorrect</th>
+                  {showResults ? (
+                    <>
+                      <th className="text-center py-3 px-3 text-[10px] uppercase tracking-wider text-gray-400 font-semibold">Correct</th>
+                      <th className="text-center py-3 px-3 text-[10px] uppercase tracking-wider text-gray-400 font-semibold">Incorrect</th>
+                    </>
+                  ) : (
+                    <th className="text-center py-3 px-3 text-[10px] uppercase tracking-wider text-gray-400 font-semibold">Attempted</th>
+                  )}
                   <th className="text-center py-3 px-3 text-[10px] uppercase tracking-wider text-gray-400 font-semibold">Skipped</th>
                   {showResults && <th className="text-center py-3 px-3 text-[10px] uppercase tracking-wider text-gray-400 font-semibold">Marks</th>}
                   <th className="py-3 px-3 text-[10px] uppercase tracking-wider text-gray-400 font-semibold text-right w-[180px]">
-                    {showResults ? "Score" : "Efficiency"}
+                    {showResults ? "Score" : "Completion"}
                   </th>
                 </tr>
               </thead>
@@ -748,8 +771,14 @@ function AnalyticsResultInner({ params }: { params: Promise<{ id: string }> }) {
                       </div>
                     </td>
                     <td className="py-3 px-3 text-center text-gray-600">{sec.totalQuestions}</td>
-                    <td className="py-3 px-3 text-center font-semibold text-[#10B981]">{sec.correct}</td>
-                    <td className="py-3 px-3 text-center font-semibold text-red-500">{sec.incorrect}</td>
+                    {showResults ? (
+                      <>
+                        <td className="py-3 px-3 text-center font-semibold text-[#10B981]">{sec.correct}</td>
+                        <td className="py-3 px-3 text-center font-semibold text-red-500">{sec.incorrect}</td>
+                      </>
+                    ) : (
+                      <td className="py-3 px-3 text-center font-semibold text-primary">{sec.correct + sec.incorrect}</td>
+                    )}
                     <td className="py-3 px-3 text-center font-semibold text-amber-500">{sec.skipped}</td>
                     {showResults && <td className="py-3 px-3 text-center text-gray-600">{sec.marksObtained} / {sec.maxMarks}</td>}
                     <td className="py-3 px-3">
@@ -782,13 +811,13 @@ function AnalyticsResultInner({ params }: { params: Promise<{ id: string }> }) {
           <div className="flex items-center justify-between mb-5 flex-wrap gap-3">
             <h3 className="text-base font-bold text-[#1a2535]">Question-wise Analysis</h3>
             <div className="flex items-center gap-1.5 bg-gray-100 rounded-lg p-0.5">
-              {(["all", "correct", "incorrect", "skipped"] as const).map(filter => (
+              {(showResults ? ["all", "correct", "incorrect", "skipped"] : ["all", "attempted", "skipped"]).map(filter => (
                 <button
                   key={filter}
                   onClick={() => { setQuestionFilter(filter); setShowAllQuestions(false) }}
                   className={`px-3 py-1.5 text-xs font-semibold rounded-md capitalize transition-colors ${
                     questionFilter === filter
-                      ? "bg-[#2D3A4A] text-white shadow-sm"
+                      ? "bg-accent text-white shadow-sm"
                       : "text-gray-500 hover:text-gray-700"
                   }`}
                 >
@@ -829,7 +858,7 @@ function AnalyticsResultInner({ params }: { params: Promise<{ id: string }> }) {
                       )}
                     </div>
                     <div className="flex items-center gap-1.5 shrink-0">
-                      <span className={`text-xs font-semibold ${!showResults ? (qa.isSkipped ? "text-amber-500" : "text-blue-500") : (qa.isSkipped ? "text-amber-500" : qa.isCorrect ? "text-[#10B981]" : "text-red-500")}`}>
+                      <span className={`text-xs font-semibold ${!showResults ? (qa.isSkipped ? "text-amber-500" : "text-blue-500") : (qa.isSkipped ? "text-amber-500" : qa.isCorrect ? "text-primary" : "text-red-500")}`}>
                         {showResults 
                           ? (qa.isSkipped ? `Skipped — 0 marks` : qa.isCorrect ? `+${qa.marksEarned} marks earned` : `0 marks earned`)
                           : (qa.isSkipped ? `Skipped` : "Attempted")
@@ -840,7 +869,7 @@ function AnalyticsResultInner({ params }: { params: Promise<{ id: string }> }) {
                           <span className="text-white text-[10px] font-bold">—</span>
                         </span>
                       ) : showResults ? (
-                        qa.isCorrect ? <CheckCircle2 size={18} className="text-[#10B981]" /> : <XCircle size={18} className="text-red-500" />
+                        qa.isCorrect ? <CheckCircle2 size={18} className="text-primary" /> : <XCircle size={18} className="text-red-500" />
                       ) : (
                         <CheckCircle2 size={18} className="text-blue-500" />
                       )}
@@ -909,7 +938,7 @@ export default function AnalyticsResultPage({ params }: { params: Promise<{ id: 
   return (
     <Suspense fallback={
       <div className="min-h-screen bg-gray-50 flex flex-col items-center justify-center gap-4">
-        <div className="w-12 h-12 border-4 border-[#2D3A4A] border-t-transparent rounded-full animate-spin" />
+        <div className="w-12 h-12 border-4 border-primary border-t-transparent rounded-full animate-spin" />
         <p className="text-gray-500 text-sm font-medium">Loading your results...</p>
       </div>
     }>

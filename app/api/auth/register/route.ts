@@ -19,13 +19,10 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Email already registered" }, { status: 409 })
     }
 
-    // Hash password here to avoid relying on the pre-save hook (which may be
-    // stale in the running dev server's module cache during hot-reload).
-    const hashedPassword = await bcrypt.hash(password, 12)
     const user = await User.create({
       name,
       email: email.toLowerCase(),
-      password: hashedPassword,
+      password,
       role: "admin",
     })
     return NextResponse.json({ message: "Admin registered", id: user._id.toString() }, { status: 201 })

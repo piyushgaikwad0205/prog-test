@@ -23,8 +23,10 @@ export async function GET(req: Request) {
 
     const enriched = attempts.map((a) => ({
       ...a,
+      examId: a.examId.toString(), // Ensure ID is string
       examTitle: examMap[a.examId]?.title || "Unknown",
       examSubject: examMap[a.examId]?.subject || "",
+      isGraded: !!a.isGraded
     }))
 
     return NextResponse.json({ results: enriched })

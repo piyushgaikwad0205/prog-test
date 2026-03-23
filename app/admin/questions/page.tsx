@@ -73,12 +73,12 @@ export default function QuestionsPage() {
     <div className="p-8">
       <div className="flex items-center justify-between mb-6">
         <div>
-          <h1 className="text-2xl font-bold text-[#2D3A4A]">Question Bank</h1>
+          <h1 className="text-2xl font-bold text-primary">Question Bank</h1>
           <p className="text-sm text-gray-500 mt-0.5">All questions across your exams</p>
         </div>
         <Link
           href="/admin/exams/create"
-          className="flex items-center gap-2 px-4 py-2 bg-[#2D3A4A] text-white text-sm font-medium rounded-lg hover:bg-[#1e2a38] transition-colors"
+          className="flex items-center gap-2 px-4 py-2 bg-primary text-white text-sm font-medium rounded-lg hover:bg-accent transition-colors"
         >
           <Plus size={15} />
           Add via New Exam

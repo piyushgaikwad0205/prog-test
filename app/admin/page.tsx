@@ -66,7 +66,7 @@ export default function AdminDashboard() {
     <div className="p-8">
       {/* Header */}
       <div className="flex items-center justify-between mb-8">
-        <h1 className="text-2xl font-bold text-[#2D3A4A]">Exam Management</h1>
+        <h1 className="text-2xl font-bold text-primary">Exam Management</h1>
         <div className="flex items-center gap-3">
           <div className="relative">
             <input
@@ -81,7 +81,7 @@ export default function AdminDashboard() {
           </div>
           <Link
             href="/admin/exams/create"
-            className="px-4 py-2 bg-[#2D3A4A] text-white rounded-lg text-sm font-medium hover:bg-[#1e2a38] transition-colors"
+            className="px-4 py-2 bg-primary text-white rounded-lg text-sm font-medium hover:bg-accent transition-colors"
           >
             + Create Exam
           </Link>
@@ -99,7 +99,7 @@ export default function AdminDashboard() {
           <div key={stat.label} className="bg-white rounded-xl border border-gray-100 p-5 flex justify-between items-start">
             <div>
               <p className="text-sm text-gray-500 mb-1">{stat.label}</p>
-              <p className="text-3xl font-bold text-[#2D3A4A]">{stat.value}</p>
+              <p className="text-3xl font-bold text-primary">{stat.value}</p>
               <p className="text-xs text-green-500 mt-1">{stat.sub}</p>
             </div>
             <div className={`w-9 h-9 ${stat.iconBg} rounded-lg flex items-center justify-center`}>
@@ -112,7 +112,7 @@ export default function AdminDashboard() {
       {/* Table */}
       <div className="bg-white rounded-xl border border-gray-100">
         <div className="flex items-center justify-between px-6 py-4 border-b border-gray-100">
-          <h2 className="font-semibold text-[#2D3A4A]">Recent Exams</h2>
+          <h2 className="font-semibold text-primary">Recent Exams</h2>
           <div className="flex gap-2">
             <button className="px-3 py-1.5 border border-gray-200 rounded-lg text-sm text-gray-600 hover:bg-gray-50">Filter</button>
             <button className="px-3 py-1.5 border border-gray-200 rounded-lg text-sm text-gray-600 hover:bg-gray-50">Export</button>
@@ -138,7 +138,7 @@ export default function AdminDashboard() {
             {filtered.map((exam) => (
               <tr key={exam._id} className="border-b border-gray-50 hover:bg-gray-50 transition-colors last:border-0">
                 <td className="px-6 py-4">
-                  <p className="font-medium text-[#2D3A4A] text-sm">{exam.title}</p>
+                  <p className="font-medium text-primary text-sm">{exam.title}</p>
                   {exam.class && <p className="text-xs text-gray-400">{exam.class}</p>}
                 </td>
                 <td className="px-6 py-4 text-sm text-gray-600">{exam.subject}</td>

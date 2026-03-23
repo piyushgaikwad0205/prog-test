@@ -34,6 +34,7 @@ interface ExamHeaderProps {
   title: string
   section: string
   timeLeft: number
+  duration: number
   studentName: string
   rollNo: string
   onSubmit: () => void
@@ -45,6 +46,7 @@ export function ExamHeader({
   title,
   section,
   timeLeft,
+  duration,
   studentName,
   rollNo,
   onSubmit,
@@ -53,7 +55,14 @@ export function ExamHeader({
 }: ExamHeaderProps) {
   const mins = Math.floor(timeLeft / 60).toString().padStart(2, "0")
   const secs = (timeLeft % 60).toString().padStart(2, "0")
-  const isLow = timeLeft < 300
+  
+  // Dynamic color: Red if 75% time passed (25% remaining), otherwise Black as requested
+  // Note: 75% passed means timeLeft <= 0.25 * duration
+  const isUrgent = timeLeft <= (duration * 0.25)
+  const timerColor = isUrgent ? "text-red-600" : "text-foreground"
+  const timerBorder = isUrgent ? "border-red-500 bg-red-50 animate-pulse" : "border-gray-200 bg-white"
+  const timerIconColor = isUrgent ? "text-red-600" : "text-primary"
+  
   const initials = studentName.split(" ").map((n) => n[0]).join("").toUpperCase().slice(0, 2)
 
   return (
@@ -62,16 +71,16 @@ export function ExamHeader({
         <ProcrentureLogo />
         <div className="h-8 border-l border-gray-200 mx-1" />
         <div>
-          <p className="text-sm font-bold text-[#1a2535]">{title}</p>
+          <p className="text-sm font-bold text-foreground">{title}</p>
           <p className="text-xs text-gray-400">{section}</p>
         </div>
       </div>
 
-      <div className={`flex items-center gap-2 px-5 py-2 rounded-xl border-2 ${isLow ? "border-red-500 bg-red-50 animate-pulse" : "border-red-200 bg-red-50"}`}>
-        <Clock className={`w-4 h-4 ${isLow ? "text-red-600" : "text-red-400"}`} />
+      <div className={`flex items-center gap-2 px-5 py-2 rounded-xl border-2 transition-all duration-500 ${timerBorder}`}>
+        <Clock className={`w-4 h-4 ${timerIconColor}`} />
         <div className="text-center">
-          <p className="text-[9px] text-gray-500 font-medium uppercase tracking-wider leading-none mb-0.5">Time Left</p>
-          <p className={`text-2xl font-extrabold tabular-nums leading-none ${isLow ? "text-red-600" : "text-red-500"}`}>
+          <p className="text-[9px] text-gray-400 font-bold uppercase tracking-widest leading-none mb-0.5">Time Left</p>
+          <p className={`text-2xl font-black tabular-nums leading-none ${timerColor}`}>
             {mins}:{secs}
           </p>
         </div>
@@ -84,18 +93,12 @@ export function ExamHeader({
           </div>
         )}
         <div className="text-right">
-          <p className="text-sm font-bold text-[#1a2535]">{studentName}</p>
-          <p className="text-xs text-gray-400">Roll No: {rollNo}</p>
+          <p className="text-sm font-bold text-foreground">{studentName}</p>
+          <p className="text-xs text-gray-400 font-medium">Roll No: {rollNo}</p>
         </div>
-        <div className="w-9 h-9 rounded-full bg-[#2D3A4A] flex items-center justify-center shrink-0">
+        <div className="w-9 h-9 rounded-full bg-primary flex items-center justify-center shrink-0 shadow-sm border border-gray-200">
           <span className="text-white text-xs font-bold">{initials}</span>
         </div>
-        <button
-          onClick={onSubmit}
-          className="px-4 py-2 bg-red-500 text-white text-sm font-semibold rounded-lg hover:bg-red-600 transition-colors"
-        >
-          Submit Exam
-        </button>
       </div>
     </header>
   )
@@ -411,8 +414,8 @@ export function ProctoringCamera({ onFaceEvent }: ProctoringCameraProps) {
 export type QuestionStatus = "answered" | "not-answered" | "review" | "not-visited"
 
 export const statusColorMap: Record<QuestionStatus, string> = {
-  answered: "bg-[#10B981] text-white",
+  answered: "bg-primary text-white",
   "not-answered": "bg-red-500 text-white",
   review: "bg-[#F59E0B] text-white",
-  "not-visited": "bg-gray-100 text-gray-500",
+  "not-visited": "bg-gray-100 text-gray-400",
 }

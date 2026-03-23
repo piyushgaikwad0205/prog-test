@@ -17,22 +17,26 @@ interface MCQQuestion {
   id: string; type: "mcq"
   questionText: string; difficulty: Difficulty; marks: number
   options: string[]; correctAnswer: string; explanation: string
+  questionImage?: string; optionImages?: string[]
 }
 interface TrueFalseQuestion {
   id: string; type: "truefalse"
   questionText: string; difficulty: Difficulty; marks: number
   correctAnswer: "True" | "False"; explanation: string
+  questionImage?: string
 }
 interface DescriptiveQuestion {
   id: string; type: "descriptive"
   questionText: string; difficulty: Difficulty; marks: number
   wordLimit: string; modelAnswer: string; rubric: string[]
+  questionImage?: string
 }
 interface FillBlanksQuestion {
   id: string; type: "fillblanks"
   questionText: string; difficulty: Difficulty; marks: number
   blanks: { answer: string; alsoAccept: string[] }[]
   caseInsensitive: boolean
+  questionImage?: string
 }
 interface CodingQuestion {
   id: string; type: "coding"
@@ -42,6 +46,7 @@ interface CodingQuestion {
   driverCode: Record<string, string>
   testCases: { input: string; expectedOutput: string; hidden?: boolean }[]
   constraints: string[]; languages: string[]
+  questionImage?: string
 }
 
 type Question = MCQQuestion | TrueFalseQuestion | DescriptiveQuestion | FillBlanksQuestion | CodingQuestion
@@ -86,12 +91,12 @@ function Stepper({ step }: { step: number }) {
           <div className="flex flex-col items-center gap-1">
             <div className={`w-9 h-9 rounded-full flex items-center justify-center text-sm font-semibold border-2 transition-all
               ${step > s.n ? "bg-[#10B981] border-[#10B981] text-white"
-                : step === s.n ? "bg-[#2D3A4A] border-[#2D3A4A] text-white"
+                : step === s.n ? "bg-[#45505F] border-[#45505F] text-white"
                 : "bg-white border-gray-200 text-gray-400"}`}>
               {step > s.n ? <Check size={16} /> : s.n}
             </div>
             <div className="text-center">
-              <p className={`text-[10px] uppercase tracking-wide font-semibold ${step >= s.n ? "text-[#2D3A4A]" : "text-gray-400"}`}>
+              <p className={`text-[10px] uppercase tracking-wide font-semibold ${step >= s.n ? "text-[#45505F]" : "text-gray-400"}`}>
                 STEP {s.n}
               </p>
               <p className={`text-xs font-medium ${step >= s.n ? "text-[#10B981]" : "text-gray-400"}`}>{s.label}</p>
@@ -113,7 +118,7 @@ function Toggle({ checked, onChange }: { checked: boolean; onChange: () => void 
     <button
       type="button"
       onClick={onChange}
-      className={`relative w-12 h-6 rounded-full transition-colors focus:outline-none ${checked ? "bg-[#2D3A4A]" : "bg-gray-200"}`}
+      className={`relative w-12 h-6 rounded-full transition-colors focus:outline-none ${checked ? "bg-[#45505F]" : "bg-gray-200"}`}
     >
       <span className={`absolute top-0.5 left-0.5 w-5 h-5 bg-white rounded-full shadow transition-transform ${checked ? "translate-x-6" : "translate-x-0"}`} />
     </button>
@@ -123,7 +128,7 @@ function Toggle({ checked, onChange }: { checked: boolean; onChange: () => void 
 // ─── Input helpers ────────────────────────────────────────────────────────────
 
 const inputCls = "w-full px-3.5 py-2.5 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#10B981]/30 focus:border-[#10B981] bg-white"
-const labelCls = "block text-sm font-medium text-[#2D3A4A] mb-1.5"
+const labelCls = "block text-sm font-medium text-[#45505F] mb-1.5"
 
 // ─── MCQ Modal ────────────────────────────────────────────────────────────────
 
@@ -154,6 +159,13 @@ function MCQModal({ onSave, onClose, initial }: {
             rows={4} placeholder="Enter your question here..."
             className={inputCls + " resize-none"} />
         </div>
+        <div>
+          <label className={labelCls}>Question Image URL <span className="text-gray-400 font-normal">(Optional)</span></label>
+          <div className="flex gap-2">
+            <input value={q.questionImage || ""} onChange={e => setQ({...q, questionImage: e.target.value})} 
+              placeholder="https://example.com/image.png" className={inputCls} />
+          </div>
+        </div>
         <div className="grid grid-cols-2 gap-4">
           <div>
             <label className={labelCls}>Difficulty *</label>
@@ -181,11 +193,25 @@ function MCQModal({ onSave, onClose, initial }: {
                     ${q.correctAnswer === String.fromCharCode(65+i) ? "bg-[#10B981] text-white" : "border-2 border-gray-300 text-gray-400"}`}>
                   {q.correctAnswer === String.fromCharCode(65+i) ? <Check size={13}/> : String.fromCharCode(65+i)}
                 </button>
-                <span className="text-xs font-medium text-gray-400 w-4">{String.fromCharCode(65+i)}</span>
-                <input value={opt} onChange={e => {
-                  const opts = [...q.options]; opts[i] = e.target.value; setQ({...q, options: opts})
-                }} placeholder={`Enter option ${String.fromCharCode(65+i)}...`}
-                  className="flex-1 text-sm bg-transparent focus:outline-none" />
+                <div className="flex-1 space-y-2">
+                   <input value={opt} onChange={e => {
+                     const opts = [...q.options]; opts[i] = e.target.value; setQ({...q, options: opts})
+                   }} placeholder={`Enter option ${String.fromCharCode(65+i)}...`}
+                     className="w-full text-sm bg-transparent focus:outline-none" />
+                   <div className="flex items-center gap-1.5 border-t border-gray-100 pt-1.5 mt-1">
+                      <span className="text-[9px] font-bold text-gray-400 uppercase tracking-widest">Image URL:</span>
+                      <input 
+                        value={q.optionImages?.[i] || ""} 
+                        onChange={e => {
+                           const img = [...(q.optionImages || ["","","",""])];
+                           img[i] = e.target.value;
+                           setQ({...q, optionImages: img})
+                        }}
+                        placeholder="Optional image URL for this option..."
+                        className="flex-1 text-[10px] bg-transparent focus:outline-none border-none p-0 text-blue-500" 
+                      />
+                   </div>
+                </div>
               </div>
             ))}
           </div>
@@ -229,6 +255,11 @@ function TrueFalseModal({ onSave, onClose, initial }: {
           <textarea value={q.questionText} onChange={e => setQ({...q, questionText: e.target.value})}
             rows={4} placeholder="Enter the statement here..."
             className={inputCls + " resize-none"} />
+        </div>
+        <div>
+          <label className={labelCls}>Question Image URL <span className="text-gray-400 font-normal">(Optional)</span></label>
+          <input value={q.questionImage || ""} onChange={e => setQ({...q, questionImage: e.target.value})} 
+            placeholder="https://example.com/image.png" className={inputCls} />
         </div>
         <div className="grid grid-cols-2 gap-4">
           <div>
@@ -299,6 +330,11 @@ function DescriptiveModal({ onSave, onClose, initial }: {
           <textarea value={q.questionText} onChange={e => setQ({...q, questionText: e.target.value})}
             rows={4} placeholder="Enter your descriptive question here..."
             className={inputCls + " resize-none"} />
+        </div>
+        <div>
+          <label className={labelCls}>Question Image URL <span className="text-gray-400 font-normal">(Optional)</span></label>
+          <input value={q.questionImage || ""} onChange={e => setQ({...q, questionImage: e.target.value})} 
+            placeholder="https://example.com/image.png" className={inputCls} />
         </div>
         <div className="grid grid-cols-3 gap-4">
           <div>
@@ -384,6 +420,11 @@ function FillBlanksModal({ onSave, onClose, initial }: {
           <textarea value={q.questionText} onChange={e => detectBlanks(e.target.value)}
             rows={3} placeholder="The chemical formula for water is ___ and for carbon dioxide is ___."
             className={inputCls + " resize-none"} />
+        </div>
+        <div>
+          <label className={labelCls}>Question Image URL <span className="text-gray-400 font-normal">(Optional)</span></label>
+          <input value={q.questionImage || ""} onChange={e => setQ({...q, questionImage: e.target.value})} 
+            placeholder="https://example.com/image.png" className={inputCls} />
         </div>
         <div className="grid grid-cols-2 gap-4">
           <div>
@@ -513,6 +554,11 @@ function CodingModal({ onSave, onClose, initial }: {
             rows={4} placeholder="Describe the problem clearly..."
             className={inputCls + " resize-none"} />
         </div>
+        <div>
+          <label className={labelCls}>Question Image URL <span className="text-gray-400 font-normal">(Optional)</span></label>
+          <input value={q.questionImage || ""} onChange={e => setQ({...q, questionImage: e.target.value})} 
+            placeholder="https://example.com/image.png" className={inputCls} />
+        </div>
         <div className="grid grid-cols-2 gap-4">
           <div>
             <label className={labelCls}>Difficulty *</label>
@@ -539,7 +585,7 @@ function CodingModal({ onSave, onClose, initial }: {
                   const langs = active ? prev.languages.filter(l => l !== lang) : [...prev.languages, lang]
                   return { ...prev, languages: langs }
                 })} className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-all
-                  ${active ? "bg-[#2D3A4A] text-white border-[#2D3A4A] shadow-md" : "bg-white border-gray-100 text-gray-500 hover:border-gray-300"}`}>
+                  ${active ? "bg-[#45505F] text-white border-[#45505F] shadow-md" : "bg-white border-gray-100 text-gray-500 hover:border-gray-300"}`}>
                   {lang}
                 </button>
               )
@@ -555,7 +601,7 @@ function CodingModal({ onSave, onClose, initial }: {
                     type="button"
                     onClick={() => setActiveLang(lang.toLowerCase())}
                     className={`flex-1 py-1.5 text-[10px] font-black uppercase tracking-wider rounded-lg transition-all ${
-                      activeLang === lang.toLowerCase() ? "bg-white text-[#2D3A4A] shadow-sm" : "text-gray-400 hover:text-gray-600"
+                      activeLang === lang.toLowerCase() ? "bg-white text-[#45505F] shadow-sm" : "text-gray-400 hover:text-gray-600"
                     }`}
                   >
                     {lang}
@@ -591,7 +637,7 @@ function CodingModal({ onSave, onClose, initial }: {
                        driverCode: { ...q.driverCode, [activeLang]: e.target.value }
                     })}
                     rows={4}
-                    className="w-full p-3 bg-gray-100 text-[#2D3A4A] font-mono text-xs rounded-xl border border-gray-200 focus:outline-none"
+                    className="w-full p-3 bg-gray-100 text-[#45505F] font-mono text-xs rounded-xl border border-gray-200 focus:outline-none"
                     placeholder={`Enter driver code to run test cases in ${activeLang}...`}
                   />
                   <p className="text-[9px] text-gray-400 mt-1.5">Use <code>stdin</code> to read inputs from test cases and print output for validation.</p>
@@ -657,7 +703,7 @@ function ModalShell({ title, icon, onClose, children }: {
       <div className="bg-white rounded-2xl shadow-2xl w-full max-w-2xl max-h-[90vh] flex flex-col">
         <div className="flex items-center gap-3 px-6 pt-6 pb-4 border-b border-gray-100">
           {icon}
-          <h2 className="text-lg font-bold text-[#2D3A4A] flex-1">{title}</h2>
+          <h2 className="text-lg font-bold text-[#45505F] flex-1">{title}</h2>
           <button onClick={onClose} className="text-gray-400 hover:text-gray-600"><X size={20}/></button>
         </div>
         <div className="overflow-y-auto flex-1 px-6 py-4">{children}</div>
@@ -672,7 +718,7 @@ function ModalFooter({ note, onCancel, onSave }: { note: React.ReactNode; onCanc
       <div className="text-xs text-gray-400">{note}</div>
       <div className="flex gap-3">
         <button type="button" onClick={onCancel} className="px-5 py-2 rounded-lg border border-gray-200 text-sm font-medium text-gray-600 hover:bg-gray-50">Cancel</button>
-        <button type="button" onClick={onSave} className="px-5 py-2 rounded-lg bg-[#2D3A4A] text-white text-sm font-medium hover:bg-[#1e2a38]">Save Question</button>
+        <button type="button" onClick={onSave} className="px-5 py-2 rounded-lg bg-[#45505F] text-white text-sm font-medium hover:bg-[#1e2a38]">Save Question</button>
       </div>
     </div>
   )
@@ -683,7 +729,7 @@ function ModalFooter({ note, onCancel, onSave }: { note: React.ReactNode; onCanc
 function Step1({ form, setForm }: { form: Step1Form; setForm: React.Dispatch<React.SetStateAction<Step1Form>> }) {
   return (
     <div className="bg-white rounded-2xl border border-gray-100 p-8">
-      <h2 className="text-xl font-bold text-[#2D3A4A] mb-6">Basic Information</h2>
+      <h2 className="text-xl font-bold text-[#45505F] mb-6">Basic Information</h2>
       <div className="space-y-5">
         <div>
           <label className={labelCls}>Exam Title <span className="text-red-500">*</span></label>
@@ -736,10 +782,10 @@ function Step2({ form, setForm }: { form: Step2Form; setForm: React.Dispatch<Rea
   ]
   return (
     <div className="bg-white rounded-2xl border border-gray-100 p-8">
-      <h2 className="text-xl font-bold text-[#2D3A4A] mb-6">Exam Settings</h2>
+      <h2 className="text-xl font-bold text-[#45505F] mb-6">Exam Settings</h2>
       <div className="space-y-6">
         <div>
-          <h3 className="text-base font-semibold text-[#2D3A4A] mb-4">Start Date and Time</h3>
+          <h3 className="text-base font-semibold text-[#45505F] mb-4">Start Date and Time</h3>
           <div className="grid grid-cols-2 gap-5">
             <div>
               <label className={labelCls}>Start Date and Time</label>
@@ -758,12 +804,12 @@ function Step2({ form, setForm }: { form: Step2Form; setForm: React.Dispatch<Rea
           </div>
         </div>
         <div>
-          <h3 className="text-base font-semibold text-[#2D3A4A] mb-4">Exam Options</h3>
+          <h3 className="text-base font-semibold text-[#45505F] mb-4">Exam Options</h3>
           <div className="space-y-4">
             {toggles.map(t => (
               <div key={t.key} className="flex items-center justify-between py-3 border-b border-gray-50 last:border-0">
                 <div>
-                  <p className="text-sm font-medium text-[#2D3A4A]">{t.label}</p>
+                  <p className="text-sm font-medium text-[#45505F]">{t.label}</p>
                   <p className="text-xs text-gray-400 mt-0.5">{t.desc}</p>
                 </div>
                 <Toggle checked={form[t.key] as boolean} onChange={() => setForm(f => ({...f, [t.key]: !f[t.key]}))} />
@@ -844,7 +890,7 @@ function Step3({
       {/* Header */}
       <div className="flex items-center justify-between mb-6">
         <div className="flex items-center gap-3">
-          <h2 className="text-xl font-bold text-[#2D3A4A]">Select Questions</h2>
+          <h2 className="text-xl font-bold text-[#45505F]">Select Questions</h2>
           {questions.length > 0 && (
             <span className="px-3 py-1 bg-gray-100 rounded-full text-sm font-semibold text-gray-600">{questions.length} Selected</span>
           )}
@@ -856,7 +902,7 @@ function Step3({
             <Upload size={15}/>{pdfUploading ? "Uploading..." : "Upload from PDF"}
           </button>
           <div className="relative group">
-            <button className="flex items-center gap-2 px-4 py-2 rounded-lg bg-[#2D3A4A] text-white text-sm font-medium hover:bg-[#1e2a38]">
+            <button className="flex items-center gap-2 px-4 py-2 rounded-lg bg-[#45505F] text-white text-sm font-medium hover:bg-[#1e2a38]">
               <Plus size={15}/> Add Question
             </button>
             <div className="absolute right-0 top-full mt-1 w-44 bg-white border border-gray-100 rounded-xl shadow-lg z-20 hidden group-hover:block">
@@ -914,7 +960,7 @@ function Step3({
           <p className="text-sm text-gray-500">No questions yet. Add questions manually or upload a PDF.</p>
         </div>
       ) : (
-        <div className="space-y-2 mb-4">
+        <div className="space-y-2 mb-4 max-h-[550px] overflow-y-auto pr-2 custom-scrollbar">
           {filtered.map((q, i) => (
             <div key={q.id} className={`flex items-center gap-3 p-4 rounded-xl border transition-colors
               ${q.type === "coding" ? "border-red-100 bg-red-50/30" : "border-gray-100 hover:bg-gray-50"}`}>
@@ -922,7 +968,7 @@ function Step3({
                 {TYPE_META[q.type].icon}
               </span>
               <div className="flex-1 min-w-0">
-                <p className="text-sm font-medium text-[#2D3A4A] truncate">{q.questionText || `Question ${i+1}`}</p>
+                <p className="text-sm font-medium text-[#45505F] truncate">{q.questionText || `Question ${i+1}`}</p>
                 <div className="flex items-center gap-2 mt-1">
                   <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${TYPE_META[q.type].color}`}>{TYPE_META[q.type].label}</span>
                   <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${DIFFICULTY_COLORS[q.difficulty]}`}>{q.difficulty}</span>
@@ -946,7 +992,7 @@ function Step3({
       {questions.length > 0 && (
         <div className="pt-4 border-t border-gray-100">
           <div className="flex items-center gap-1 flex-wrap">
-            <span className="text-sm font-semibold text-[#2D3A4A]">{questions.length} questions selected</span>
+            <span className="text-sm font-semibold text-[#45505F]">{questions.length} questions selected</span>
             <span className="text-gray-300">·</span>
             <span className="text-sm text-gray-500">Total: {totalMarks} marks</span>
             {Object.entries(typeCounts).filter(([,c]) => c > 0).map(([t, c]) => (
@@ -1051,14 +1097,14 @@ export default function CreateExamPage() {
           <div className="flex items-center gap-2 text-sm text-gray-400 mb-1">
             <Link href="/admin/exams" className="hover:text-[#10B981]">Exams</Link>
             <span>/</span>
-            <span className="text-[#2D3A4A] font-medium">Create New Exam</span>
+            <span className="text-[#45505F] font-medium">Create New Exam</span>
           </div>
-          <h1 className="text-xl font-bold text-[#2D3A4A]">Create New Exam</h1>
+          <h1 className="text-xl font-bold text-[#45505F]">Create New Exam</h1>
         </div>
         <div className="flex items-center gap-3">
           <Link href="/admin/exams" className="px-4 py-2 rounded-lg border border-gray-200 text-sm font-medium text-gray-600 hover:bg-gray-50">Cancel</Link>
           <button onClick={() => handleSubmit("draft")} disabled={saving}
-            className="px-4 py-2 rounded-lg border border-[#2D3A4A] text-[#2D3A4A] text-sm font-medium hover:bg-gray-50 disabled:opacity-60">
+            className="px-4 py-2 rounded-lg border border-[#45505F] text-[#45505F] text-sm font-medium hover:bg-gray-50 disabled:opacity-60">
             Save Draft
           </button>
         </div>
@@ -1090,12 +1136,12 @@ export default function CreateExamPage() {
           ) : <div />}
 
           {step < 3 ? (
-            <button onClick={handleNext} className="px-6 py-2.5 rounded-lg bg-[#2D3A4A] text-white text-sm font-medium hover:bg-[#1e2a38]">
+            <button onClick={handleNext} className="px-6 py-2.5 rounded-lg bg-[#45505F] text-white text-sm font-medium hover:bg-[#1e2a38]">
               {step === 1 ? "Next: Settings" : "Next: Questions"}
             </button>
           ) : (
             <button onClick={() => handleSubmit("active")} disabled={saving || questions.length === 0}
-              className="px-6 py-2.5 rounded-lg bg-[#2D3A4A] text-white text-sm font-medium hover:bg-[#1e2a38] disabled:opacity-60">
+              className="px-6 py-2.5 rounded-lg bg-[#45505F] text-white text-sm font-medium hover:bg-[#1e2a38] disabled:opacity-60">
               {saving ? "Creating..." : "Create Exam"}
             </button>
           )}

@@ -69,8 +69,8 @@ export default function ExamsListPage() {
   return (
     <div className="p-8">
       <div className="flex items-center justify-between mb-6">
-        <h1 className="text-2xl font-bold text-[#2D3A4A]">All Exams</h1>
-        <Link href="/admin/exams/create" className="flex items-center gap-2 px-4 py-2 bg-[#2D3A4A] text-white rounded-lg text-sm font-medium hover:bg-[#1e2a38]">
+        <h1 className="text-2xl font-bold text-[#45505F]">All Exams</h1>
+        <Link href="/admin/exams/create" className="flex items-center gap-2 px-4 py-2 bg-[#45505F] text-white rounded-lg text-sm font-medium hover:bg-[#1e2a38]">
           <Plus size={16} /> Create Exam
         </Link>
       </div>
@@ -82,7 +82,7 @@ export default function ExamsListPage() {
             key={f}
             onClick={() => setFilter(f)}
             className={`px-4 py-1.5 rounded-full text-sm font-medium capitalize transition-colors ${
-              filter === f ? "bg-[#2D3A4A] text-white" : "bg-white border border-gray-200 text-gray-600 hover:bg-gray-50"
+              filter === f ? "bg-[#45505F] text-white" : "bg-white border border-gray-200 text-gray-600 hover:bg-gray-50"
             }`}
           >
             {f}
@@ -110,7 +110,7 @@ export default function ExamsListPage() {
               {filtered.map((exam) => (
                 <tr key={exam._id} className="border-b border-gray-50 hover:bg-gray-50 last:border-0 transition-colors">
                   <td className="px-5 py-4">
-                    <p className="font-medium text-[#2D3A4A] text-sm">{exam.title}</p>
+                    <p className="font-medium text-[#45505F] text-sm">{exam.title}</p>
                     {exam.class && <p className="text-xs text-gray-400">{exam.class}</p>}
                   </td>
                   <td className="px-5 py-4 text-sm text-gray-600">{exam.subject}</td>

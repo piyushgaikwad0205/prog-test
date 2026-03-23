@@ -19,6 +19,8 @@ export interface IQuestion {
   scoringMode?: "all" | "partial"
   driverCode?: Record<string, string>
   languages?: string[]
+  questionImage?: string
+  optionImages?: string[]
 }
 
 export interface IExam extends Document {
@@ -68,6 +70,8 @@ const QuestionSchema = new Schema<IQuestion>({
   scoringMode: { type: String, enum: ["all", "partial"], default: "partial" },
   driverCode: { type: Map, of: String },
   languages: [String],
+  questionImage: String,
+  optionImages: [String],
 })
 
 const ExamSchema = new Schema<IExam>(

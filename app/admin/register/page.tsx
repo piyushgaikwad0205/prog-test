@@ -43,7 +43,7 @@ export default function AdminRegisterPage() {
         </div>
 
         <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-8">
-          <h1 className="text-2xl font-bold text-[#2D3A4A] mb-1">Create Admin Account</h1>
+          <h1 className="text-2xl font-bold text-primary mb-1">Create Admin Account</h1>
           <p className="text-sm text-gray-500 mb-6">Register to manage your exam platform</p>
 
           {error && (
@@ -113,7 +113,7 @@ export default function AdminRegisterPage() {
             <button
               type="submit"
               disabled={loading}
-              className="w-full py-2.5 bg-[#2D3A4A] text-white rounded-lg font-medium text-sm hover:bg-[#1e2a38] transition-colors disabled:opacity-60"
+              className="w-full py-2.5 bg-primary text-white rounded-lg font-medium text-sm hover:bg-accent transition-colors disabled:opacity-60"
             >
               {loading ? "Registering..." : "Create Account"}
             </button>
